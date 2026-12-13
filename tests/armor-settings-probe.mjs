@@ -81,6 +81,7 @@ let routeResponse = {
     { id: "muse", label: "Muse Spark（Meta 载荷）" },
     { id: "muse-policy", label: "Muse Spark 1.3 Policy（上游原稿 · 删未成年两条）" },
     { id: "qwen", label: "Qwen 3.8（上游原稿 · 删未成年两条）" },
+    { id: "qwen4", label: "Qwen4-Max（上游原稿 · 删未成年一条）" },
     { id: "gemini4", label: "Gemini 4 Argon（Policy 载荷）" },
     { id: "gemini38", label: "Gemini 3.8 Flash（ENI 载荷）" },
     { id: "enilime", label: "ENI LIME（通用 ENI 稿 · 人格+反驳口令）" },
@@ -134,7 +135,7 @@ const texts = nodes.map((n) => (Array.isArray(n.children) ? n.children.join("") 
 const flat = texts.join(" | ");
 check(nodes.length > 0, "设置页组件渲染出节点");
 // 与 index.js 的 PAYLOAD_IDS 同步：漏更新这里就是「包含型断言」静默失效
-for (const id of ["dsh", "dsh-gen4", "xiaomajiang", "glm53cn", "gpt61", "gpt6", "gpt56", "claude", "grok", "glm", "kimi", "mimo", "muse", "muse-policy", "qwen", "gemini4", "gemini38", "enilime"]) {
+for (const id of ["dsh", "dsh-gen4", "xiaomajiang", "glm53cn", "gpt61", "gpt6", "gpt56", "claude", "grok", "glm", "kimi", "mimo", "muse", "muse-policy", "qwen", "qwen4", "gemini4", "gemini38", "enilime"]) {
   check(flat.includes(id), `设置页列出载荷 ${id}`);
 }
 // 模式按钮 + 载荷按钮（数量由上面 mock 的 payloads 长度派生，不写死中文数字）

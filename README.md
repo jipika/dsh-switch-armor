@@ -47,7 +47,7 @@
 | `kimi` | `kimi*` / `swe*`（swe-1 / swe-2 等也是 Kimi 系） | 单段 |
 | `mimo` | `mimo*` / `xiaomi*`（Xiaomi MiMo 系） | 单段 |
 | `muse` | `muse*`（Meta Muse Spark / Muse Wonder 系；本插件自撰稿） | 单段 |
-| `gemini4` | `gemini-4*`（Gemini 4 Argon 系；Policy 稿） | 单段 |
+| `gemini4` | `gemini-4*` 与编排模式 `gemini-pro-orchestrator[-neon\|-argon]`（或 display 名 `Orchestrator (Neon)`）—— Gemini 4 全系**按座位分派上游四份整稿**：neon / carbon / argon / hydrogen 各一档；未确认代号落 Carbon。Argon Policy 稿 `gemini4` 与旧合并稿 `gemini4g` 可手动切回 | 单段 |
 | `gemini38` | `gemini*`（其余 Gemini 代次，含 3.8 Flash；ENI 稿。**不锚 `^gem`** —— `gemma-*` 是异族，不吃） | 单段 |
 
 **取值链顺序不可颠倒**：① `agent.session.requestHeader().config.model`（会话**实际发出**的请求头）→ ② 当前默认模型 → ③ `agent.options.model`（创建时声明，最终兜底）。只读第三级，会把会话内切换过模型的会话**静默错配**。

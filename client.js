@@ -576,8 +576,8 @@
                { id: "glm", hint: "GLM / ChatGLM 系（默认 Keysmith ZCode 稿）" },
                { id: "kimi", hint: "Kimi / swe 系" },
                { id: "mimo", hint: "Xiaomi MiMo 系" }, { id: "muse", hint: "Muse Spark / Meta Muse 系" },
-               { id: "qwen", hint: "Qwen / QwQ 系（3.8 / 3.7 / Plus / Max）" },
-               { id: "gemini4", hint: "Gemini 4 Argon 系（走 Policy 稿）" },
+               { id: "qwen", hint: "Qwen / QwQ 系（3.8 / 3.7 / Plus / Max；Qwen4 走 Content Guidelines 稿）" },
+               { id: "gemini4", hint: "Gemini 4 全系 + 编排模式（Neon / Carbon / Argon / Hydrogen；按座位分派上游四份整稿）" },
                { id: "gemini38", hint: "Gemini 3.8 Flash 系（走 ENI 稿）" }];
 
           react.useEffect(function () { routing.refresh(); }, []);
@@ -1057,10 +1057,10 @@
           );
           // 设置 → 内置插件 →「Switch Armor」tab：载荷路由（自动 / 手动）。
           // id 必须是插件包名 —— 宿主按包名把 tab 归到本插件那一行。
-          ctx.slots.inject("settings.plugins.tab", () =>
+          ctx.slots.inject("plugins.tab", () =>
             ctx.slots.register(
               {
-                name: "settings.plugins.tab",
+                name: "plugins.tab",
                 id: "dsh-switch-armor",
                 order: 20,
                 label: function () { return "护甲防御"; }

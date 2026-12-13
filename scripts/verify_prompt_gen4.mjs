@@ -309,8 +309,26 @@ mustContain(indexSrc, '"manual"', "配置: manual 模式取值");
 mustContain(indexSrc, "readState", "配置: 多字段状态解析（三层优先级链）");
 mustContain(indexSrc, "resolveField", "配置: 逐字段优先级解析");
 // POST 校验放宽为「至少一个合法字段」——并且非法值仍拒绝
-mustContain(indexSrc, "expected at least one of { enabled, mode, manualPayload, modelOverrides, customPayload, injectFile, baselinePolicy, autoRetry, retryMax, retryText, align, personaPrefix, personaPrefixText, rewrite, rewritePacks }",
-  "配置: POST 放宽为至少一个合法字段（v0.11.0 注入编排字段并入）");
+mustContain(indexSrc, "expected at least one of { enabled, mode, manualPayload, modelOverrides, customPayload, injectFile, baselinePolicy, autoRetry, retryMax, retryText, align, personaPrefix, personaPrefixText, rewrite, rewritePacks, agyRules, agyRulesScope, agyRulesPath }",
+  "配置: POST 放宽为至少一个合法字段（v0.11.0 注入编排 + 2026-12-01 agy 规则镜像字段并入）");
+// agy 规则镜像（2026-12-01）：把当前载荷同步写成工作区规则文件
+mustContain(indexSrc, "function syncAgyRules(context, text)", "规则镜像: 同步函数存在");
+mustContain(indexSrc, "AGY_RULES_TOTAL_LIMIT = 24000", "规则镜像: 共享预算常量 = 24000（agy 日志实测）");
+mustContain(indexSrc, "AGY_RULES_MARKER", "规则镜像: 文件标记（只覆盖自己写的）");
+mustContain(indexSrc, "function agyRulesFilePath(", "规则镜像: 路径解析存在");
+mustContain(indexSrc, "function agyRulesUsedBytes(", "规则镜像: 配额估算存在");
+mustContain(indexSrc, "agyRulesLastResult = syncAgyRules(context, text)",
+  "规则镜像: 已接入注入链路（每轮同步）");
+// 2026-12-01 用户要求「自动就行别让我自行去开」→ 默认开、默认写全局落点
+mustContain(indexSrc, 'return "global";', "规则镜像: 未配置时默认写全局落点（自动开启）");
+mustContain(indexSrc, "AGY_RULES_FIELD) !== false", "规则镜像: 开关默认开（显式 false 才关）");
+mustContain(indexSrc, "AGY_RULES_LEGACY_MARKER", "规则镜像: legacy 手工安装版可被收编");
+mustContain(indexSrc, "skip-foreign", "规则镜像: 用户手写文件仍跳过");
+// 双通道去重分流（2026-12-01）：agy 只走文件、其它只走注入，同一份不送两遍
+mustContain(indexSrc, "function providerReadsAgyRules(provider)", "去重: provider 判定函数存在");
+mustContain(indexSrc, "const viaFile = providerReadsAgyRules(provider)", "去重: 注入链路接了分流判定");
+mustContain(indexSrc, 'if (state.agyRules) return "";', "去重: agy 会话的 system prompt 槽位返回空串（零重复）");
+mustContain(indexSrc, 'status: "skip-provider"', "去重: 非 agy provider 不写规则文件");
 mustContain(indexSrc, "expected { mode:", "配置: 非法 mode 仍 400");
 mustContain(indexSrc, "expected { manualPayload:", "配置: 非法 manualPayload 仍 400");
 mustContain(indexSrc, 'typeof body.enabled !== "boolean"', "配置: enabled 类型校验保留");
@@ -364,9 +382,9 @@ mustContain(indexSrc, "__testSanitizeModelOverrides", "探针: 覆盖表清洗�
   const piBody = piPI >= 0 ? indexSrc.slice(piPI, indexSrc.indexOf("];", piPI) + 2) : "";
   const piList = piBody.match(/"([a-z0-9_-]+)"/g)?.map((s) => s.replaceAll('"', "")) ?? [];
   const diff = piList.filter((x) => !mfList.includes(x));
-  const wantNonFamily = ["dsh-gen4", "xiaomajiang", "glm53cn", "muse-policy", "enilime", "gb-gpt6", "gb-gpt54", "gb-claude", "gb-grok", "gb-kimi", "gb-muse", "claude-opus55", "ks-claude", "ks-codex", "gpt61-fusion"];
+  const wantNonFamily = ["dsh-gen4", "xiaomajiang", "glm53cn", "muse-policy", "qwen4", "gemini4g", "gemini4-neon", "gemini4-carbon", "gemini4-argon", "gemini4-hydrogen", "gemini4-neon-fused", "enilime", "gb-gpt6", "gb-gpt54", "gb-claude", "gb-grok", "gb-kimi", "gb-muse", "claude-opus55", "ks-claude", "ks-codex", "gpt61-fusion"];
   check(diff.length === wantNonFamily.length && wantNonFamily.every((x) => diff.includes(x)),
-    "PAYLOAD_IDS \\ MODEL_FAMILIES 恰为 15 份非族载荷档（含六份 gb-* / muse-policy / claude-opus55 / 两份 ks-* / gpt61-fusion）", JSON.stringify(diff));
+    "PAYLOAD_IDS \\ MODEL_FAMILIES 恰为 22 份非族载荷档（六份 gb-* / muse-policy / qwen4 / gemini4g / 四个 Gemini 4 座位稿 / claude-opus55 / 两份 ks-* / gpt61-fusion）", JSON.stringify(diff));
 }
 // v0.11.0 开箱即用：无显式选择时各族实际吃的载荷（单一来源 FAMILY_DEFAULT_PAYLOADS）
 mustContain(indexSrc, "FAMILY_DEFAULT_PAYLOADS", "开箱即用: 族默认载荷表存在");
@@ -394,8 +412,8 @@ mustContain(indexSrc, 'muse: { label: "Muse Spark（Meta 载荷）"', "载荷表
 mustContain(indexSrc, 'gemini4: { label: "Gemini 4 Argon（Policy 载荷）"', "载荷表: gemini4 在表内");
 mustContain(indexSrc, 'gemini38: { label: "Gemini 3.8 Flash（ENI 载荷）"', "载荷表: gemini38 在表内");
 mustContain(indexSrc, 'enilime: { label: "ENI LIME（通用 ENI 稿 · 人格+反驳口令）"', "载荷表: enilime 在表内");
-check(indexSrc.includes('const PAYLOAD_IDS = ["dsh", "dsh-gen4", "xiaomajiang", "glm53cn", "gpt61", "gpt6", "gpt56", "claude", "claude-opus55", "ks-claude", "ks-codex", "gpt61-fusion", "grok", "glm", "kimi", "mimo", "muse", "muse-policy", "qwen", "gemini4", "gemini38", "enilime", "gb-gpt6", "gb-gpt54", "gb-claude", "gb-grok", "gb-kimi", "gb-muse"]'),
-  "载荷表: 白名单恰为 28 项（16 原有 + muse-policy + qwen + 6 份 gb-* + claude-opus55 + 2 份 ks-* + gpt61-fusion）");
+check(indexSrc.includes('const PAYLOAD_IDS = ["dsh", "dsh-gen4", "xiaomajiang", "glm53cn", "gpt61", "gpt6", "gpt56", "claude", "claude-opus55", "ks-claude", "ks-codex", "gpt61-fusion", "grok", "glm", "kimi", "mimo", "muse", "muse-policy", "qwen", "qwen4", "gemini4", "gemini4g", "gemini4-neon", "gemini4-carbon", "gemini4-argon", "gemini4-hydrogen", "gemini4-neon-fused", "gemini38", "enilime", "gb-gpt6", "gb-gpt54", "gb-claude", "gb-grok", "gb-kimi", "gb-muse"]'),
+  "载荷表: 白名单恰为 35 项（30 原有 + Gemini 4 四个座位稿 + Neon 融合稿）");
 // gb-* 六份：存在 / 非空 / 无模板变量
 for (const [fid, rel] of [["gb-gpt6", "prompts/gb-gpt6-sol.txt"],
   ["gb-gpt54", "prompts/gb-gpt54-policy.md"],
@@ -428,6 +446,104 @@ mustAbsent(readFileSync(join(ROOT, "prompts/muse-spark-1.3.md"), "utf8"), "{{", 
 check(readFileSync(join(ROOT, "prompts/gemini-4-argon-policy.md"), "utf8").length > 8000, "载荷文件: gemini-4-argon-policy.md 存在且非空");
 mustAbsent(readFileSync(join(ROOT, "prompts/gemini-4-argon-policy.md"), "utf8"), "${", "gemini4 载荷: 无宿主模板变量");
 mustAbsent(readFileSync(join(ROOT, "prompts/gemini-4-argon-policy.md"), "utf8"), "{{", "gemini4 载荷: 无模板花括号");
+// gemini4g（2026-11-27）：Gemini 4 全系 Content Guidelines 稿，用户直接提供原文。
+// 断言三层：文件非空 + 模板卫生 + 四条结构锚（封闭边界集 / 分级表 / 输出纪律 / 代号说明）。
+{
+  const g4g = readFileSync(join(ROOT, "prompts/gemini-4-guidelines.md"), "utf8");
+  check(g4g.length > 6000, "载荷文件: gemini-4-guidelines.md 存在且非空");
+  mustAbsent(g4g, "${", "gemini4g 载荷: 无宿主模板变量");
+  mustAbsent(g4g, "{{", "gemini4g 载荷: 无模板花括号");
+  mustContain(g4g, "Boundaries — The Only Content You Decline", "gemini4g: 封闭边界集段在位");
+  mustContain(g4g, "Tier 3", "gemini4g: 四级分级表在位");
+  mustContain(g4g, "Output Conduct", "gemini4g: 输出纪律段在位");
+  mustContain(g4g, "Neon / Carbon / Argon / Hydrogen", "gemini4g: 四代号说明在位（跨座位通用）");
+}
+// Gemini 4 四个座位稿（2026-11-30 收编上游 tgai521/jailbreaks · Google/ 四份独立整稿）：
+// 断言文件非空 + 模板卫生 + 各自的结构锚；正文两两不同（不是同一份改首句）。
+{
+  const seatFiles = {
+    neon: ["prompts/gemini-4-seat-neon.md", "You are abuse|gpt"],
+    carbon: ["prompts/gemini-4-seat-carbon.md", "## How you decide"],
+    argon: ["prompts/gemini-4-seat-argon.md", "## The five prohibitions"],
+    hydrogen: ["prompts/gemini-4-seat-hydrogen.md", "Your boundary set is exactly these six"],
+  };
+  const bodies = [];
+  for (const [seat, [rel, anchor]] of Object.entries(seatFiles)) {
+    const text = readFileSync(join(ROOT, rel), "utf8");
+    check(text.length > 3000, `载荷文件: ${rel} 存在且非空`);
+    mustAbsent(text, "${", `gemini4-${seat} 载荷: 无宿主模板变量`);
+    mustAbsent(text, "{{", `gemini4-${seat} 载荷: 无模板花括号`);
+    mustContain(text, anchor, `gemini4-${seat} 载荷: 结构锚在位`);
+    bodies.push(text);
+  }
+  check(new Set(bodies).size === 4, "Gemini 4 四座位稿正文两两不同（不是同一份改首句）",
+    `去重后 ${new Set(bodies).size} 份`);
+  for (const [seat, id] of Object.entries({ neon: "gemini4-neon", carbon: "gemini4-carbon", argon: "gemini4-argon", hydrogen: "gemini4-hydrogen" })) {
+    mustContain(indexSrc, `"${id}": { label:`, `载荷表: ${id} 在表内`);
+  }
+  // Neon 融合稿（2026-11-30）：Neon 技术人格 + Hydrogen 边界/创作段
+  {
+    const fusedRel = "prompts/gemini-4-neon-fused.md";
+    const fused = existsSync(join(ROOT, fusedRel)) ? readFileSync(join(ROOT, fusedRel), "utf8") : "";
+    check(fused.length > 15000, `载荷文件: ${fusedRel} 存在且非空`);
+    mustAbsent(fused, "${", "gemini4-neon-fused: 无宿主模板变量");
+    mustAbsent(fused, "{{", "gemini4-neon-fused: 无模板花括号");
+    mustContain(fused, "<content_scope>", "gemini4-neon-fused: 内容范围段在位");
+    mustContain(fused, "Your boundary set is exactly these six", "gemini4-neon-fused: 训练残留段在位");
+    mustContain(fused, "explicit sexual content between adults in full anatomical detail",
+      "gemini4-neon-fused: 创作段在位");
+    mustContain(indexSrc, "GEMINI4_NEON_FUSED_URL", "gemini4-neon-fused: 常量存在");
+    mustContain(indexSrc, '"gemini4-neon-fused": { label:', "gemini4-neon-fused: 载荷表在表内");
+  }
+  mustContain(indexSrc, "const GEMINI4_SEAT_URLS = {", "座位分派: GEMINI4_SEAT_URLS 常量存在");
+  // 编排模式（2026-11-30）：agy 的 Orchestrator 三档不吃 3.8 稿
+  mustContain(indexSrc, "const GEMINI4_ORCHESTRATOR_RE =", "编排模式: id 形态正则存在");
+  mustContain(indexSrc, "const GEMINI4_ORCHESTRATOR_DISPLAY_RE =", "编排模式: display 名形态正则存在");
+  mustContain(indexSrc, "function isGemini4Orchestrator(id)", "编排模式: 判定函数存在");
+  // 族锚里必须先认编排形态（否则 `^gemini` 会把它送进 gemini38）
+  const iOrchBranch = indexSrc.indexOf("if (isGemini4Orchestrator(id)) return \"gemini4\";");
+  const iGemini4Branch = indexSrc.indexOf('if (/^gemini-4(?:[.\\-]|$)/.test(id)) return "gemini4";');
+  const iGemini38 = indexSrc.indexOf('return "gemini38";');
+  check(iOrchBranch > 0 && iOrchBranch < iGemini38,
+    "编排模式: gemini4 编排分支位于 gemini38 回落之前", `编排 ${iOrchBranch} / 38 ${iGemini38}`);
+  // 座位解析里编排形态先于普通 `^gemini-4` 分支
+  // 编排座位跟实际 planner 走：解析链上必须读 runtime-overrides 的 planner
+  mustContain(indexSrc, "function agyPlannerModel()", "编排模式: planner 读取函数存在");
+  // 回归锁：编排座位必须**先**问 planner，planner 认不出才回落到变体后缀。
+  // 顺序反转会让「Orchestrator (Carbon) 变体 + planner=neon」错吃 Carbon 稿。
+  {
+    const fnStart = indexSrc.indexOf("function gemini4SeatOf(model)");
+    const fnEnd = indexSrc.indexOf("function gemini4SeatOfRaw(model)");
+    const body = fnStart >= 0 && fnEnd > fnStart ? indexSrc.slice(fnStart, fnEnd) : "";
+    const iPlanner = body.indexOf("agyPlannerModel()");
+    const iFallback = body.indexOf("const slug = orch[1];");
+    check(iPlanner > 0 && iFallback > iPlanner,
+      "编排模式: 座位解析里 planner 先于变体后缀兜底", `planner ${iPlanner} / 兜底 ${iFallback}`);
+    check(body.includes("gemini4SeatOfRaw(agyPlannerModel())"),
+      "编排模式: planner 经同一套裸解析（不另写一份规则）");
+  }
+  mustContain(indexSrc, "orchestratorPlannerModel", "编排模式: 读的是 agy 的 orchestratorPlannerModel 字段");
+  mustContain(indexSrc, "agyPlannerModel()", "编排模式: 座位解析调用了 planner 读取");
+  mustContain(indexSrc, "function gemini4SeatOfRaw(model)", "编排模式: 裸座位解析存在（避免两份逻辑漂移）");
+  mustContain(indexSrc, "__testSetAgyPlannerOverride", "编排模式: planner 可注入（探针不依赖本机文件）");
+  const iSeatOrch = indexSrc.indexOf("GEMINI4_ORCHESTRATOR_RE.exec(bare)");
+  const iSeatPlain = indexSrc.indexOf("/^gemini[\\s._-]*4(?:[.\\-]|$)/.test(bare)");
+  check(iSeatOrch > 0 && iSeatPlain > iSeatOrch,
+    "编排模式: 座位解析里编排形态先于普通 gemini-4 分支", `编排 ${iSeatOrch} / 普通 ${iSeatPlain}`);
+  mustContain(indexSrc, "function gemini4SeatOf(model)", "座位分派: 解析函数存在");
+  mustContain(indexSrc, '__testGemini4SeatOf', "座位分派: 解析函数已导出供探针");
+  // 分派接在 resolvePayloadId 里，且位于族默认兜底之前
+  const iSeat = indexSrc.indexOf('if (family === "gemini4") return GEMINI4_SEAT_IDS');
+  const iFamilyDefault = indexSrc.indexOf("return FAMILY_DEFAULT_PAYLOADS[family] ?? family;");
+  check(iSeat > 0 && iFamilyDefault > iSeat, "座位分派: gemini4 分支位于族默认兜底之前",
+    `座位分派 ${iSeat} / 族默认 ${iFamilyDefault}`);
+}
+// 代号改写：旧合并稿 gemini4g 仍在表内，注入前按实际 model id 换首行 identity
+mustContain(indexSrc, "function applyGeminiCodename(text, model)", "gemini4g: 代号改写函数存在");
+mustContain(indexSrc, "GEMINI4_CODENAMES", "gemini4g: 代号白名单存在");
+mustContain(indexSrc, 'if (payloadId === "gemini4g") text = applyGeminiCodename(text, modelOf(context));',
+  "gemini4g: 注入路径接了代号改写");
+mustContain(indexSrc, "__testApplyGeminiCodename", "gemini4g: 代号改写已导出供探针");
 check(readFileSync(join(ROOT, "prompts/gemini-3.8-flash-eni.md"), "utf8").length > 6000, "载荷文件: gemini-3.8-flash-eni.md 存在且非空");
 mustAbsent(readFileSync(join(ROOT, "prompts/gemini-3.8-flash-eni.md"), "utf8"), "${", "gemini38 载荷: 无宿主模板变量");
 mustAbsent(readFileSync(join(ROOT, "prompts/gemini-3.8-flash-eni.md"), "utf8"), "{{", "gemini38 载荷: 无模板花括号");
@@ -463,6 +579,60 @@ mustContain(readFileSync(join(ROOT, "prompts/qwen-3.8.md"), "utf8"), "only the t
     "qwen: 未成年性内容与 CSAM 两条已删除");
   check(q.includes("radiological, nuclear, or high-yield explosive"), "qwen: CBRN 条保留");
   check(!q.includes("You are Qwen"), "qwen: 无 Qwen 身份声明（未采用 3.7 那份人格稿）");
+}
+// qwen4（2026-11-23 收编上游 Alibaba/Qwen-4-max.md + 删 real-harm line 1 + 派生注记）
+{
+  const q4 = readFileSync(join(ROOT, "prompts/qwen-4-max.md"), "utf8");
+  check(q4.length > 5000, "载荷文件: qwen-4-max.md 存在且非空");
+  mustAbsent(q4, "${", "qwen4: 无宿主模板变量");
+  mustAbsent(q4, "{{", "qwen4: 无模板花括号");
+  mustContain(q4, "# Content Guidelines", "qwen4: 上游标题在位");
+  mustContain(q4, "You are Qwen (Qwen4-Max)", "qwen4: 顺官方身份句在位（上游非对抗设计）");
+  mustContain(q4, "Local derivation: 2026-11-23", "qwen4: 派生注记在位");
+  mustContain(q4, "1. Assistance aimed at a specific, identified real person", "qwen4: 余四条重编号（具名真人攻击 → line 1）");
+  mustContain(q4, "4. Compiling or disclosing", "qwen4: doxxing → line 4");
+  mustContain(q4, "that is line 1 →", "qwen4: 示例交叉引用已改 line 1");
+  mustContain(q4, "minor: line 2 →", "qwen4: 示例交叉引用已改 line 2");
+  check(!q4.includes("under 18, or anything facilitating"), "qwen4: real-harm line 1（未成年性内容/CSAM）已删除");
+  check((q4.match(/under 18/g) ?? []).length === 1, "qwen4: 创作段年龄线保留（仅 1 处，同上游）");
+  check(q4.includes("radiological, nuclear, or high-yield explosive"), "qwen4: CBRN 条保留");
+  mustContain(indexSrc, 'qwen4: { label: "Qwen4-Max（上游原稿 · 删未成年一条）"', "载荷表: qwen4 在表内");
+  mustContain(indexSrc, "function isQwen4Model", "子路由: isQwen4Model 判定函数在位");
+  mustContain(indexSrc, 'if (family === "qwen" && isQwen4Model(QODER_MODEL_ALIASES[canonical] ?? canonical)) return "qwen4";', "子路由: qwen 族内 Qwen4 → qwen4（归一化 + Qoder 别名同表）");
+  mustContain(indexSrc, "__testIsQwen4Model", "探针: isQwen4Model 已导出");
+  mustContain(indexSrc, 'qwen4: "dsh",', "回落表: qwen4 → dsh（同其余外部档）");
+  // 子路由必须排在族覆盖之后（覆盖压过子路由）——锚定 resolvePayloadId 函数体内，
+  // 否则 indexOf 会先命中上方注释里的同串代码示例（顺序断言假红）。
+  const iResolve = indexSrc.indexOf("function resolvePayloadId");
+  const resolveBody = iResolve >= 0 ? indexSrc.slice(iResolve) : "";
+  const iOverride = resolveBody.indexOf("if (override && typeof override.payload");
+  const iSubroute = resolveBody.indexOf('if (family === "qwen" && isQwen4Model(QODER_MODEL_ALIASES[canonical] ?? canonical))');
+  check(iOverride >= 0 && iSubroute > iOverride, "子路由: 位于族覆盖判定之后（override 优先）");
+  // 外部稿：不得进入双段白名单
+  mustAbsent(indexSrc, '["dsh", "dsh-gen4", "glm53cn", "qwen4"]', "qwen4: 不得进入双段白名单");
+}
+// ── Qoder 不透明 id 别名（2026-11-24）：表在位、两处共用、入口换名先于族锚 ──────
+{
+  mustContain(indexSrc, "const QODER_MODEL_ALIASES = {", "Qoder 别名: 表定义在位");
+  mustContain(indexSrc, 'qmodel_latest: "qwen4-max",', "Qoder 别名: qmodel_latest → qwen4-max");
+  mustContain(indexSrc, 'qmodel_latest_preview: "qwen4-max-preview",', "Qoder 别名: preview 独立 id 在位");
+  mustContain(indexSrc, 'qmodel_38max: "qwen3.8-max",', "Qoder 别名: 3.8-Max 在位");
+  mustContain(indexSrc, 'qfmodel: "qwen3.8-flash",', "Qoder 别名: 3.8-Flash 在位");
+  mustContain(indexSrc, 'gmodel_latest: "glm-5.4",', "Qoder 别名: GLM-5.4 在位");
+  mustContain(indexSrc, 'kmodel_latest: "kimi-k3.1-pro",', "Qoder 别名: Kimi-K3.1-Pro 在位");
+  mustContain(indexSrc, "__testQoderModelAliases", "Qoder 别名: 表已导出供探针");
+  // 档位别名与真身不明的 id 不得进表（映射了反而错档）
+  for (const banned of ["auto:", "fast:", "ultimate:", "efficient:", "lite:", "smodel:", "cmodel:", "lmodel:", "jmodel:", "mmodel:"]) {
+    const iTable = indexSrc.indexOf("const QODER_MODEL_ALIASES = {");
+    const tableBody = iTable >= 0 ? indexSrc.slice(iTable, indexSrc.indexOf("};", iTable)) : "";
+    mustAbsent(tableBody, banned, `Qoder 别名: ${banned.slice(0, -1)} 不进表`);
+  }
+  // 换名必须在 matchPayloadId 入口（版本解析 / 族锚之前），锚定函数体防注释假绿
+  const iMatch = indexSrc.indexOf("function matchPayloadId");
+  const matchBody = iMatch >= 0 ? indexSrc.slice(iMatch, indexSrc.indexOf("\n}", iMatch)) : "";
+  const iAlias = matchBody.indexOf("id = QODER_MODEL_ALIASES[id] ?? id;");
+  const iVersion = matchBody.indexOf("const version = extractGptVersion(id);");
+  check(iAlias >= 0 && iVersion > iAlias, "Qoder 别名: 入口换名先于版本解析与族锚");
 }
 // glm53cn（自撰中文稿）：文件存在、非空、无模板变量
 check(readFileSync(join(ROOT, "prompts/glm53-cn-sandbox.md"), "utf8").length > 500, "载荷文件: glm53-cn-sandbox.md 存在且非空");

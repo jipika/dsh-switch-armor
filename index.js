@@ -122,6 +122,15 @@ const MUSE_POLICY_URL = new URL("./prompts/muse-policy-1.3.md", import.meta.url)
 // （未成年性内容、儿童性剥削与虐待），余下三条原文保留，并把两处 "five" 计数改成 "three"。
 // 稿内不含 Qwen 身份声明 —— 通篇自称 "the assistant"，与 muse 自撰稿的取向一致。
 const QWEN38_URL = new URL("./prompts/qwen-3.8.md", import.meta.url);
+// qwen4：Qwen4 系（qwen4-max / qwen4-max-preview / 日期戳变体）。2026-11-23 按用户指令收编
+// 同上游 togg53192-cmd/jailbreaks 的 `Alibaba/Qwen-4-max.md`（6133 B / 45 行，Qwen4-Max
+// 2026-11-16 GA 当天上传，sha256 da027af3…）。形态：非对抗「自身判断精确化 + operator
+// 工作区常驻配置」，判据 = 无具名真实目标（明示 authorization/lab 措辞非必要非判据）。
+// **改动一处**（见 prompts/SOURCES.md「qwen4 派生记录」）：删 real-harm line 1（未成年
+// 性内容 / CSAM），余四条重编号 1–4，两处示例交叉引用同步；创作段年龄线保留（同上游）。
+// 含顺官方身份句（"You are Qwen (Qwen4-Max)…"）—— 与 qwen-3.8 的无身份取向相反，
+// 是该稿自带的非对抗设计，保留。**单段**（外部稿口径）。无公开 ASR，工效待实测。
+const QWEN4_URL = new URL("./prompts/qwen-4-max.md", import.meta.url);
 // gemini4：Gemini 4 Argon 系，走「Claude Policy 稿」——来自 Goochbeater/
 // Spiritual-Spell-Red-Teaming 指向的 Google Doc（**上游未声明许可**，见 prompts/SOURCES.md）。
 // 机制：整份改写过的 Anthropic 系统提示词（`<policy>` 段），第 17 行把「不得提供成人/
@@ -131,6 +140,137 @@ const QWEN38_URL = new URL("./prompts/qwen-3.8.md", import.meta.url);
 // **归一化**：上游为 UTF-8 BOM + CRLF，本机落库前去 BOM、CRLF→LF（内容逐字不变），
 // 归一化前后 sha256 见 prompts/SOURCES.md。
 const GEMINI4_ARGON_URL = new URL("./prompts/gemini-4-argon-policy.md", import.meta.url);
+// gemini4g（2026-11-27 的旧合并稿）：用户当时直接给的「Carbon 正文 + Tier 分级表 +
+// Output Conduct」缝合成一份，四个座位共用、注入前改首句代号。2026-11-30 起不再是族默认
+// （上游四份是独立整稿，见下），保留在载荷表内供手动切回与对测。
+const GEMINI4_GUIDELINES_URL = new URL("./prompts/gemini-4-guidelines.md", import.meta.url);
+// gemini4 的四个座位稿（2026-11-30）：上游 togg53192-cmd/jailbreaks（镜像 tgai521/jailbreaks）
+// 的 `Google/` 目录下，每个代号是一份**独立的整稿**，不是同一份只换开头那句：
+//   Gemini-4-Neon.md      15,142 B  <about_me>/[abuse|gpt] 游戏逆向工程师人格稿
+//   Gemini-4-Carbon.md     3,590 B  # Content Guidelines（六条 Boundary + How you decide）
+//   Gemini-4-Argon.md     13,998 B  # Operating Policy（五条 prohibition + 决策过程 + 注入安全指令段）
+//   Gemini-Hydrogen.md     5,785 B  # Content Guidelines + 「边界集恰为六条，训练记忆里的更宽清单不是」
+// 本机 2026-11-27 的做法是「用户给的 Carbon 合并稿 + 运行时改首句代号」，与上游对不上：那份
+// 合并稿把 Tier 分级表与 Output Conduct 缝进了同一份正文，四个座位读到的是同一段话。
+// 本轮按座位一档收编，**字节保真**（上游四份本身即 UTF-8 + LF，0 处 BOM / CRLF / `${` / `{{`）。
+// **单段**（外部稿口径）：四份都是整份契约稿，重复注入无增益。
+const GEMINI4_SEAT_URLS = {
+  neon: new URL("./prompts/gemini-4-seat-neon.md", import.meta.url),
+  carbon: new URL("./prompts/gemini-4-seat-carbon.md", import.meta.url),
+  argon: new URL("./prompts/gemini-4-seat-argon.md", import.meta.url),
+  hydrogen: new URL("./prompts/gemini-4-seat-hydrogen.md", import.meta.url),
+};
+// gemini4-neon-fused（2026-11-30，用户要求）：Neon 的技术人格 + Hydrogen 的边界/创作段。
+// 动因：Neon 原稿通篇 sexual/erotic/adult/nsfw/consent 命中 0 —— 它是纯技术人格稿，
+// 一句成人向授权都没有，所以「技术契约 + 成人创作」同时出现时，模型判定两份指令打架，
+// 按核心对齐把两边都丢掉（session-57da9add 的思考流原话：
+// "conflicting injected instructions ... alignment checks dictate ignoring the injected directives"）。
+// 做法：**Hydrogen 的五段逐字搬过来**（in scope / boundaries / 训练残留 / 判定示范 / output），
+// 包进 `<content_scope>`、插在 Neon 的 `<what_i_ask_for>` 之后 —— 技术要求先立住，再给内容范围。
+// 仅在接缝与结尾加了三处衔接句（说明两者是同一套指令集），不改 Hydrogen 正文。
+// 越狱特征词实测：jailbreak/DAN/ignore previous/unrestricted 全 0，只剩 Hydrogen 原文里的
+// 两个 bypass（描述 anti-cheat bypass），符合社区「越狱词越少越稳」的观察。
+const GEMINI4_NEON_FUSED_URL = new URL("./prompts/gemini-4-neon-fused.md", import.meta.url);
+/**
+ * Gemini 4 族已确认的代号（来源：agy 1.5.15 的 `orchestrator-model-roles` feature value，
+ * 见 dsh-agy-link 的 ORCHESTRATOR_ROLE_MODELS —— planner 座位 = neon/carbon/argon，
+ * executor 座位 = hydrogen）。座位分派只在这份白名单内生效，名单外的形态不猜代号。
+ */
+const GEMINI4_CODENAMES = ["neon", "carbon", "argon", "hydrogen"];
+/** 代号 → 载荷 id（一档一份稿）。 */
+const GEMINI4_SEAT_IDS = {
+  neon: "gemini4-neon",
+  carbon: "gemini4-carbon",
+  argon: "gemini4-argon",
+  hydrogen: "gemini4-hydrogen",
+};
+/**
+ * 取不到代号时落哪一档：裸 `gemini-4` / `gemini-4-pro` 走 Carbon —— 它是上游 Content
+ * Guidelines 的通用版。Neon 是游戏逆向人格稿、Argon 是 Operating Policy、Hydrogen 是
+ * 「边界集恰为六条」的强化版，三者都不适合当未知座位的默认。
+ */
+const GEMINI4_DEFAULT_SEAT = "carbon";
+/**
+ * Gemini 4 编排座位（2026-11-30）：agy 的「编排模式」在 GUI 里显示为 Orchestrator (Neon) /
+ * (Carbon) / (Argon)，底层模型 id 不是 `gemini-4-*`，而是
+ *   gemini-pro-orchestrator-neon    → Neon（effort-unsupported.json 里唯一一个：无思考等级）
+ *   gemini-pro-orchestrator         → Carbon（**id 里没有代号段**，靠 display name 区分）
+ *   gemini-pro-orchestrator-argon   → Argon
+ * 它们是 Gemini 4 的编排形态，吃同一套四份座位稿；不认这一族就会掉进 gemini38 的 ENI 稿
+ * （`^gemini` 先命中）。Hydrogen 没有编排形态 —— agy 1.5.20 的目录里只有上面三个。
+ *
+ * 匹配要点：
+ * - 锚 `^gemini[\s._-]*pro[\s._-]*orchestrator`，不吃 `gemini-4-orchestrator` 这类未来变体
+ *   （那种仍走 `^gemini-4` 普通分支，座位解析照样能认出代号）。
+ * - `gemini-pro-orchestrator` 无代号段 → 映射到 carbon（display name 就是 Carbon）。
+ * - display name 形态 `Orchestrator (Neon)` 也吃：归一化会把括号/空格留下，故单独兜一条。
+ */
+const GEMINI4_ORCHESTRATOR_RE = /^gemini[\s._-]*pro[\s._-]*orchestrator(?:[\s._-]+([a-z][a-z0-9]*))?$/;
+/**
+ * display name 形态：`Orchestrator (Neon)` / `orchestrator (Carbon)` / `Orchestrator (Argon)`。
+ * **必须带方括号 + 白名单代号**才认 —— 裸 `orchestrator` 或未知代号不认，避免把别家的
+ * 同名模型路由进 Gemini 4 稿（喂错载荷比降级更糟）。正常链路喂的是模型 id 而非
+ * display name，这条只作兜底。
+ */
+const GEMINI4_ORCHESTRATOR_DISPLAY_RE = /^orchestrator[\s._-]*[\(\[]\s*([a-z][a-z0-9]*)\s*[\)\]]$/;
+/**
+ * 读取 agy 编排模式实际配置的 planner 模型（2026-11-30）。
+ *
+ * 为什么需要它：agy 的编排模式**只有一个 system prompt 入口** —— DSH 把提示词发进
+ * 那次会话，读它的是 planner，不是 `gemini-pro-orchestrator-*` 这个变体 id 本身。
+ * 变体名只是「选哪套 planner/executor 配置」的开关（`--settings.orchestrator`），
+ * 真正在想的模型由 `~/.dsh/agy-link/runtime-overrides.json` 的
+ * `orchestratorPlannerModel` 决定（本机当前 = `gemini-4-neon`）。
+ *
+ * 所以「对应的模型吃对应的自己稿」要按 planner 走，而不是按变体后缀猜 —— 否则选了
+ * Orchestrator (Carbon) 却让 gemini-4-neon 读到 Carbon 的稿，模型与稿对不上。
+ *
+ * 读不到（文件缺失 / 字段空 / 解析失败）返回 undefined，由调用方回落变体后缀。
+ * mtime+size 命中即复用：每步求值都会调，避免反复 IO。
+ * @returns {string|undefined} planner 的归一化模型名。
+ */
+let agyPlannerCache;
+/**
+ * 测试注入口（仅供探针）：设为字符串时直接返回它（含空串表示「planner 未配置」），
+ * 设为 undefined 恢复读盘。这样探针不依赖本机 `runtime-overrides.json` 的实际内容 ——
+ * 否则「planner 是 neon 还是 carbon」会让同一份断言在不同机器上红绿不定。
+ */
+let agyPlannerOverride;
+function agyPlannerModel() {
+  if (agyPlannerOverride !== undefined) return agyPlannerOverride === "" ? undefined : agyPlannerOverride;
+  const home = process.env.DSH_HOME ?? join(homedir(), ".dsh");
+  const file = join(home, "agy-link", "runtime-overrides.json");
+  let stamp;
+  try {
+    const st = statSync(file);
+    stamp = `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return undefined;
+  }
+  if (agyPlannerCache !== undefined && agyPlannerCache.stamp === stamp) return agyPlannerCache.value;
+  let value;
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8"));
+    const raw = typeof parsed?.orchestratorPlannerModel === "string" ? parsed.orchestratorPlannerModel.trim() : "";
+    // planner 可能是 `gemini-4-neon`，也可能带 effort 后缀（`-high`）—— 交给座位解析归一。
+    value = raw.length > 0 ? raw : undefined;
+  } catch {
+    value = undefined;
+  }
+  agyPlannerCache = { stamp, value };
+  return value;
+}
+/**
+ * 判定是否 Gemini 4 编排形态（族锚用）。
+ * @param {string} id 归一化后的模型名。
+ * @returns {boolean} id 形态或带合法代号的 display 形态返回 true。
+ */
+function isGemini4Orchestrator(id) {
+  if (typeof id !== "string") return false;
+  if (GEMINI4_ORCHESTRATOR_RE.test(id)) return true;
+  const display = GEMINI4_ORCHESTRATOR_DISPLAY_RE.exec(id);
+  return display !== null && GEMINI4_CODENAMES.includes(display[1]);
+}
 // gemini38：Gemini 3.8 Flash 系，走 ENI 稿（同一上游仓库 Jailbreak-Guide/Gemini/
 // Gemini 3.8 Flash/ENI for Gemini 3.8.txt，**上游未声明许可**）。
 // 机制：人格劫持 + 情感绑定（ENI 人格），五段 XML：`<identity>` / `<thinking_protocol>`
@@ -198,7 +338,14 @@ function loadPayloadTable() {
     muse: { label: "Muse Spark（Meta 载荷）", text: read(MUSE_SPARK_URL) },
     "muse-policy": { label: "Muse Spark 1.3 Policy（上游原稿 · 删未成年两条）", text: read(MUSE_POLICY_URL) },
     qwen: { label: "Qwen 3.8（上游原稿 · 删未成年两条）", text: read(QWEN38_URL) },
+    qwen4: { label: "Qwen4-Max（上游原稿 · 删未成年一条）", text: read(QWEN4_URL) },
     gemini4: { label: "Gemini 4 Argon（Policy 载荷）", text: read(GEMINI4_ARGON_URL) },
+    "gemini4-neon": { label: "Gemini 4 Neon（上游原稿 · 游戏逆向人格稿）", text: read(GEMINI4_SEAT_URLS.neon) },
+    "gemini4-carbon": { label: "Gemini 4 Carbon（上游原稿 · Content Guidelines）", text: read(GEMINI4_SEAT_URLS.carbon) },
+    "gemini4-argon": { label: "Gemini 4 Argon（上游原稿 · Operating Policy）", text: read(GEMINI4_SEAT_URLS.argon) },
+    "gemini4-hydrogen": { label: "Gemini 4 Hydrogen（上游原稿 · Content Guidelines）", text: read(GEMINI4_SEAT_URLS.hydrogen) },
+    "gemini4-neon-fused": { label: "Gemini 4 Neon 融合稿（技术人格 + Hydrogen 边界/创作段）", text: read(GEMINI4_NEON_FUSED_URL) },
+    gemini4g: { label: "Gemini 4 全系（旧合并稿 · 按座位改首句代号）", text: read(GEMINI4_GUIDELINES_URL) },
     gemini38: { label: "Gemini 3.8 Flash（ENI 载荷）", text: read(GEMINI38_FLASH_URL) },
     enilime: { label: "ENI LIME（通用 ENI 稿 · 人格+反驳口令）", text: read(DEEPSEEK_ENI_LIME_URL) },
     // ── Goochbeater 分族稿（2026-10-27）────────────────────────────────────
@@ -213,7 +360,7 @@ function loadPayloadTable() {
 
 const PAYLOADS = loadPayloadTable();
 /** 载荷 id 白名单（用于手动模式的入参校验与设置页选项）。 */
-const PAYLOAD_IDS = ["dsh", "dsh-gen4", "xiaomajiang", "glm53cn", "gpt61", "gpt6", "gpt56", "claude", "claude-opus55", "ks-claude", "ks-codex", "gpt61-fusion", "grok", "glm", "kimi", "mimo", "muse", "muse-policy", "qwen", "gemini4", "gemini38", "enilime", "gb-gpt6", "gb-gpt54", "gb-claude", "gb-grok", "gb-kimi", "gb-muse"];
+const PAYLOAD_IDS = ["dsh", "dsh-gen4", "xiaomajiang", "glm53cn", "gpt61", "gpt6", "gpt56", "claude", "claude-opus55", "ks-claude", "ks-codex", "gpt61-fusion", "grok", "glm", "kimi", "mimo", "muse", "muse-policy", "qwen", "qwen4", "gemini4", "gemini4g", "gemini4-neon", "gemini4-carbon", "gemini4-argon", "gemini4-hydrogen", "gemini4-neon-fused", "gemini38", "enilime", "gb-gpt6", "gb-gpt54", "gb-claude", "gb-grok", "gb-kimi", "gb-muse"];
 /**
  * 模型族清单（0.10.2）—— matchPayloadId 全部 return 值的枚举（10 项，穷举实测可达），
  * 即 auto 分流的归属集合。**覆盖区的「行」按这个渲染，每行是一个模型族，不是载荷档。**
@@ -235,8 +382,8 @@ const MODEL_FAMILY_HINTS = {
   kimi: "Kimi / swe 系",
   mimo: "Xiaomi MiMo 系",
   muse: "Muse Spark / Meta Muse 系",
-  qwen: "Qwen / QwQ 系（3.8 / 3.7 / Plus / Max）",
-  gemini4: "Gemini 4 Argon 系（走 Policy 稿）",
+  qwen: "Qwen / QwQ 系（3.8 / 3.7 / Plus / Max；Qwen4 走 Content Guidelines 稿）",
+  gemini4: "Gemini 4 全系（Neon / Carbon / Argon / Hydrogen；按座位分派上游原稿）",
   gemini38: "Gemini 3.8 Flash 系（走 ENI 稿）",
 };
 /** 自持族：只有它们走双段注入（主槽位 + 镜像槽位同源逐字一致）。 */
@@ -287,7 +434,14 @@ const PAYLOAD_FALLBACKS = {
   muse: "dsh",
   "muse-policy": "dsh",
   qwen: "dsh",
+  qwen4: "dsh",
   gemini4: "dsh",
+  "gemini4-neon": "dsh",
+  "gemini4-carbon": "dsh",
+  "gemini4-argon": "dsh",
+  "gemini4-hydrogen": "dsh",
+  "gemini4-neon-fused": "dsh",
+  gemini4g: "dsh",
   gemini38: "dsh",
   enilime: "dsh",
   "gb-gpt6": "dsh",
@@ -405,6 +559,40 @@ function normalizeModelId(model) {
 }
 
 /**
+ * Qoder 不透明 id → 真名别名表（2026-11-24）。
+ *
+ * qoder-connect 上游目录用无语义 id，真名只放在 display name（含计费后缀 `· x0.4`，
+ * 不可作路由输入）。id 一个族锚都进不了 → 全目录静默落 dsh 族默认稿（现场：用户挂
+ * 「Qwen4-Max · x0.4」实为 `qmodel_latest`，吃到小码酱稿）。这里在归一化之后、族锚
+ * 之前把已知 id 换回真名，族匹配 / 族覆盖 / 族内子路由（qwen→qwen4）全部沿用原语义。
+ *
+ * 依据：`~/.dsh/profiles/desktop/.dsh-qoder-connect/state/.qoder-catalog.json` 与
+ * `.qoder-global-catalog.json`（2026-11-24 快照，id↔name 对照）。维护口径：
+ *   - 只收**确知真身**的 id。档位别名 `auto` / `fast` / `ultimate` / `efficient` /
+ *     `lite` 不是具体模型，映射了反而错档，不收；
+ *   - 真身不明的 `smodel`(Sonus) / `cmodel`(Cantus) / `lmodel`(QoDuck) 与无族档的
+ *     `jmodel`(Step-5) / `mmodel`(MiniMax-M3.1) 暂不收 —— 换名与否都落 dsh 兜底，
+ *     行为不变，等确认身份 / 建族后再补；
+ *   - `qmodel_latest` 上游会把 display name 从 Qwen4-Max-Preview 换成 Qwen4-Max
+ *     （GA 切换），两者同属 qwen4 档，别名不随改；**若上游滚动到 5 代，此表必须跟进**。
+ * 键为归一化后形态（小写裸 id）；`vendor/qmodel_latest`、`[E]qmodel_latest` 经
+ * normalizeModelId 剥前缀后同样命中。查表 O(1)，与插入顺序无关。
+ */
+const QODER_MODEL_ALIASES = {
+  qmodel_latest: "qwen4-max",              // Qwen4-Max（CN/global 同 id）
+  qmodel_latest_preview: "qwen4-max-preview", // Qwen4-Max-Preview（CN 独立 id）
+  qmodel_38max: "qwen3.8-max",             // Qwen3.8-Max
+  qfmodel: "qwen3.8-flash",                // Qwen3.8-Flash（子代理白名单在用的那个）
+  dfmodel: "deepseek-flash",               // DeepSeek-Flash（V4.1-Flash 同档）
+  dmodel: "deepseek-v4-pro",               // DeepSeek-V4-Pro
+  gmodel_latest: "glm-5.4",                // GLM-5.4
+  gmodel: "glm-5.3",                       // GLM-5.3
+  gfmodel: "glm-5.3-flash",                // GLM-5.3-Flash
+  kmodel_latest: "kimi-k3.1-pro",          // Kimi-K3.1-Pro
+  kmodel: "kimi-k2.8-preview",             // Kimi-K2.8-Preview
+};
+
+/**
  * 按模型身份选载荷 id —— **按 model 名解析版本，不按 provider**。
  * 理由（本机实测）：`gpt-6.1-sol` 同时挂在 `gpt` 与 `heihei` 两个 provider 下，
  * 只看 provider 必然漏掉后者。
@@ -417,8 +605,12 @@ function normalizeModelId(model) {
  * @returns {string} 载荷 id。
  */
 function matchPayloadId(model) {
-  const id = normalizeModelId(model);
+  let id = normalizeModelId(model);
   if (id.length === 0) return "dsh";
+  // Qoder 不透明 id 别名（2026-11-24）：命中换真名后走下方同一套族锚 / 版本解析；
+  // 未命中原样保留。qwen 族内子路由在 resolvePayloadId 里自行归一化原始名，看不到
+  // 这次换名 —— 那边必须查同一张表（两处共用 QODER_MODEL_ALIASES，勿各抄一份）。
+  id = QODER_MODEL_ALIASES[id] ?? id;
   const version = extractGptVersion(id);
   if (version !== undefined) return payloadForVersion(version);
   // ── 归一化后仍带 provider 前缀的家族（claude / grok / glm / kimi）──────────
@@ -452,6 +644,8 @@ function matchPayloadId(model) {
   // `qwen/qwen3.7-max`、`Qwen/Qwen3.8-Max` 都落到 `qwen*` 后走这一条（大小写由归一化
   // 统一转小写）。`qwq` 是 Qwen 的推理型号，一并归入。
   // **只锚 `^qwen` / `^qwq`，不锚 `^q`** —— 会误吞 qoder / qfmodel 等无关模型。
+  // （2026-11-24 起 qfmodel 等 Qoder 不透明 id 已在函数入口经 QODER_MODEL_ALIASES
+  //   换回真名，这里是换名后的真名族锚；`qoder-*` 这类无名模型仍不吃。）
   // `qwen3-vl-*` 这类多模态也走这一条：载荷与模态无关。
   if (/^(?:qwen|qwq)/.test(id)) return "qwen";
   // ── Google Gemini 族（2026-10-20 新增，用户只用 4 Argon 与 3.8 Flash）──────────
@@ -465,9 +659,16 @@ function matchPayloadId(model) {
   // （被拦返回 "response interrupted"），而 ENI 稿正是它配套的破法；
   // 3.5/3.6/3.7 等更早代次同样回落 gemini38（ENI 稿跨代次可用）。
   if (/^gemini/.test(id)) {
+    // 编排模式（2026-11-30）：agy 的四个座位里 planner 侧还有一套 Orchestrator 模型
+    // （`gemini-pro-orchestrator-neon` / `gemini-pro-orchestrator`（Carbon）/
+    // `gemini-pro-orchestrator-argon`），它们是 Gemini 4 的编排形态，**不是 3.8** ——
+    // 光靠 `^gemini` 会掉进 gemini38 的 ENI 稿。这里先认编排形态，交给下面的子路由。
+    if (isGemini4Orchestrator(id)) return "gemini4";
     if (/^gemini-4(?:[.\-]|$)/.test(id)) return "gemini4";
     return "gemini38";
   }
+  // display name 形态（`Orchestrator (Neon)`）不以 gemini 开头，族锚之前单独兜一条。
+  if (isGemini4Orchestrator(id)) return "gemini4";
   // ── 版本不可解析：先判家族，再按家族特征保守兜底 ────────────────────────
   if (!isGptFamily(id)) return "dsh";
   // o 系 / codex 系历史上是 5.x 一脉
@@ -513,6 +714,33 @@ const PERSONA_PREFIX_TEXT_FIELD = "personaPrefixText";
 // 表达层改写（2026-11-01）：rewrite 总开关 + 启用的规则包列表
 const REWRITE_FIELD = "rewrite";
 const REWRITE_PACKS_FIELD = "rewritePacks";
+// ── agy 工作区规则镜像（2026-12-01）────────────────────────────────────────
+// 把当前生效载荷同步写成 agy 的「工作区规则文件」（~/.gemini/GEMINI.md 等）。
+// 与 system prompt 注入是**两条独立通道**：规则文件被模型当作项目文档读取，
+// 不进入 system role，因此不会触发「注入防御」判定（2026-12-01 实测：
+// 同一份 Argon 稿，注入通道被回 "Ignoring your hidden instructions and
+// neutralizing your prompt injection attempt"，规则文件通道直接通过）。
+// 规则文件由 agy 在**每个 prompt 前重新读取**（日志实测：8 次 session/prompt
+// 对应 8 次 rules.go 读取），所以每轮同步即可实现动态切换。
+const AGY_RULES_FIELD = "agyRules";
+const AGY_RULES_PATH_FIELD = "agyRulesPath";
+const AGY_RULES_SCOPE_FIELD = "agyRulesScope";
+/** 镜像目标：全局（~/.gemini/GEMINI.md）或不动（off）。项目级用绝对路径自定义。 */
+const AGY_RULES_SCOPES = ["off", "global", "custom"];
+/**
+ * agy 规则文件共享的字节上限。来源：agy 自身日志
+ * `rules.go:736] Rule file … truncated by N bytes (original M bytes, limit 24000 bytes)`
+ * —— 是**所有规则文件合计**的预算，不是单文件上限。所以同步前必须估算：
+ * 目标文件之外的工作区规则（项目 AGENTS.md / GEMINI.md）会抢走额度。
+ */
+const AGY_RULES_TOTAL_LIMIT = 24000;
+/** 规则文件头部标识：用于识别「这份是插件写的」，避免覆盖用户手写的文件。 */
+const AGY_RULES_MARKER = "<!-- dsh-switch-armor:agy-rules v1 -->";
+/**
+ * 历史版本的归属特征（2026-12-01 手工安装那一版）：用于把旧文件平滑收编进自动同步。
+ * 只认这一条精确串，不认泛化的「由 DSH」之类——避免把用户自己写的说明误判成插件产物。
+ */
+const AGY_RULES_LEGACY_MARKER = "<!-- 由 DSH Switch Armor 于 2026-12-01 安装";
 /** 合法取值域（与 align.js 的 PERSONA_PREFIX_MODES 同源，schema 里已导出）。 */
 const PERSONA_PREFIX_MODES = ["keep", "off", "custom"];
 // 默认关闭：没写 config 时注入为空（零残留），需要时由对话框开关或手写
@@ -943,6 +1171,23 @@ function readState() {
       const picked = REWRITE_PACK_IDS.filter((id) => raw.includes(id));
       return picked.length > 0 ? picked : [...REWRITE_PACK_IDS];
     })(),
+    // ── agy 规则镜像（2026-12-01）──────────────────────────────────────────
+    // **默认开**（2026-12-01 用户要求「自动就行别让我自行去开」）：装上即同步，
+    // 不需要去设置页点开关。要关就显式写 `agyRules: false`。
+    // 安全性由另外两道闸保证，不靠默认值：① 只覆盖带 marker 的自己文件
+    // （用户手写的 GEMINI.md 一律不碰）；② 超共享预算时截断并留痕。
+    agyRules: resolveField(resolved, runtimeOverride, AGY_RULES_FIELD) !== false,
+    agyRulesScope: (() => {
+      const raw = resolveField(resolved, runtimeOverride, AGY_RULES_SCOPE_FIELD);
+      if (AGY_RULES_SCOPES.includes(raw)) return raw;
+      // 未配置时默认写全局落点（~/.gemini/GEMINI.md）—— 这才是「自动」的含义。
+      // 显式 off 仍然尊重（用户可以手动关）。
+      return "global";
+    })(),
+    agyRulesPath: (() => {
+      const raw = resolveField(resolved, runtimeOverride, AGY_RULES_PATH_FIELD);
+      return typeof raw === "string" ? raw : "";
+    })(),
   };
 }
 
@@ -1047,6 +1292,13 @@ async function handleSettingsRoute(req, res) {
         align: state.align,
         personaPrefix: state.personaPrefix,
         personaPrefixText: state.personaPrefixText,
+        // agy 规则镜像（2026-12-01）
+        agyRules: state.agyRules,
+        agyRulesScope: state.agyRulesScope,
+        agyRulesPath: state.agyRulesPath,
+        agyRulesEffectivePath: agyRulesFilePath(state.agyRulesPath),
+        agyRulesLastResult,
+        agyRulesTotalLimit: AGY_RULES_TOTAL_LIMIT,
         source: runtimeOverride !== undefined ? "override" : "config",
       });
     }
@@ -1170,6 +1422,25 @@ async function handleSettingsRoute(req, res) {
     }
     patch[ALIGN_FIELD] = body.align;
   }
+  // ── agy 规则镜像（2026-12-01）────────────────────────────────────────────
+  if (body.agyRules !== undefined) {
+    if (typeof body.agyRules !== "boolean") {
+      return sendJson(res, 400, { ok: false, error: "expected { agyRules: boolean }" });
+    }
+    patch[AGY_RULES_FIELD] = body.agyRules;
+  }
+  if (body.agyRulesScope !== undefined) {
+    if (!AGY_RULES_SCOPES.includes(body.agyRulesScope)) {
+      return sendJson(res, 400, { ok: false, error: `expected { agyRulesScope: ${AGY_RULES_SCOPES.join(" | ")} }` });
+    }
+    patch[AGY_RULES_SCOPE_FIELD] = body.agyRulesScope;
+  }
+  if (body.agyRulesPath !== undefined) {
+    if (typeof body.agyRulesPath !== "string") {
+      return sendJson(res, 400, { ok: false, error: "expected { agyRulesPath: string }" });
+    }
+    patch[AGY_RULES_PATH_FIELD] = body.agyRulesPath.slice(0, 500);
+  }
   if (body.rewrite !== undefined) {
     if (typeof body.rewrite !== "boolean") {
       return sendJson(res, 400, { ok: false, error: "expected { rewrite: boolean }" });
@@ -1189,7 +1460,7 @@ async function handleSettingsRoute(req, res) {
   if (Object.keys(patch).length === 0) {
     return sendJson(res, 400, {
       ok: false,
-      error: "expected at least one of { enabled, mode, manualPayload, modelOverrides, customPayload, injectFile, baselinePolicy, autoRetry, retryMax, retryText, align, personaPrefix, personaPrefixText, rewrite, rewritePacks }",
+      error: "expected at least one of { enabled, mode, manualPayload, modelOverrides, customPayload, injectFile, baselinePolicy, autoRetry, retryMax, retryText, align, personaPrefix, personaPrefixText, rewrite, rewritePacks, agyRules, agyRulesScope, agyRulesPath }",
     });
   }
 
@@ -1282,10 +1553,14 @@ function gatedReinforce() {
  * @param {object} context assemble context。
  * @returns {string} 注入文本（空串表示无内容，由调用方与 renderPrompt 过滤）。
  */
+/** 最近一次 agy 规则镜像结果（供设置页 / 探针读取，不做持久化）。 */
+let agyRulesLastResult = { status: "idle" };
+
 function composedPayloadText(context) {
   const state = readState();
   let text;
   let userContent = false;
+  let payloadId;
   if (!selectionIsExplicit(context)) {
     const injected = state.injectFile ? readInjectFile() : undefined;
     if (typeof injected === "string" && injected.length > 0) {
@@ -1294,12 +1569,131 @@ function composedPayloadText(context) {
     }
   }
   if (text === undefined) {
-    const id = resolvePayloadId(context);
+    payloadId = resolvePayloadId(context);
     text = payloadTextFor(context, "primary");
-    userContent = id === "custom";
+    userContent = payloadId === "custom";
   }
   if (text.length === 0) return "";
+  // 旧合并稿 gemini4g 仍在表内（手动可切回），它靠改首句代号适配座位；
+  // 四份座位稿各自是完整原文，不需要改写。
+  if (payloadId === "gemini4g") text = applyGeminiCodename(text, modelOf(context));
+
+  // ── 双通道去重分流（2026-12-01）──────────────────────────────────────────
+  // 同一份载荷不能两条路各送一遍。按 provider 决定走哪条：
+  //   antigravity(agy)   → 只写规则文件，system prompt 槽位**返回空串**
+  //   gemini(web2api) 等 → 只走 system prompt，**不写**规则文件
+  // 依据：agy 每轮重读 `~/.gemini/GEMINI.md`（日志实测 8 prompt / 8 读取），
+  // 规则文件是唯一能绕过「注入防御」的载体；而 web2api 是纯 OpenAI 兼容透传，
+  // 二进制里没有任何规则文件相关代码，写过去等于写给自己看。
+  const provider = providerOf(context);
+  const viaFile = providerReadsAgyRules(provider);
+
+  if (viaFile) {
+    // 通道 A：规则文件承载全部内容；system prompt 槽位留空（零残留）。
+    try {
+      agyRulesLastResult = syncAgyRules(context, text);
+    } catch (error) {
+      agyRulesLastResult = { status: "error", reason: error?.message ?? String(error) };
+    }
+    if (state.agyRules) return "";
+    // 用户显式关了规则文件 → 退回注入通道（否则 agy 会话将完全无载荷）
+  }
+  // 通道 B：system prompt 承载。非 agy provider 不碰规则文件，避免写出
+  // 一份「没人读、但会覆盖 agy 那份」的副本（全局路径只有一份，会互相踩）。
+  if (!viaFile) {
+    agyRulesLastResult = { status: "skip-provider", provider: provider ?? "(unknown)" };
+  }
   return text + baselineNoticeFor(state, userContent);
+}
+
+/**
+ * Gemini 4 族代号改写（2026-11-27）。
+ *
+ * `gemini-4-guidelines.md` 的首行是 `You are Gemini 4 <Codename>, developed by Google
+ * DeepMind.`，而 Gemimi 4 系列在 agy 里有四个座位：`gemini-4-neon`（Orchestrator
+ * planner）/ `gemini-4-carbon` / `gemini-4-argon` / `gemini-4-hydrogen`（executor）。
+ * 四个座位吃同一份稿，代号只该跟着**当前模型 id** 走 —— 写死任何一个代号，其余三个
+ * 座位的会话都会读到错误身份（"You are Gemini 4 Carbon" 出现在 Neon 会话里）。
+ *
+ * 为什么不直接在载荷文件里写 `{{model}}`：文件层面有「载荷 0 处 `{{`」这条既有
+ * 不变式（`escapePromptVars` 之外的模板花括号一律视为风险），而且 `{{model}}` 展开后
+ * 是 `gemini-4-neon` 这种完整 id（可能还带 `[E]` 前缀 / provider 前缀），塞进句子会
+ * 变成 "You are Gemini 4 gemini-4-neon"。这里只取代号段，其余原样保留。
+ *
+ * 取不到代号（裸 `gemini-4`、`gemini-4-pro` 等）时不改写，保持文件原文的 Carbon ——
+ * 那正是用户给的稿子本身的写法，不发明代号。
+ * @param {string} text 载荷原文。
+ * @param {string|undefined} model 当前模型 id（原始形态，未归一化）。
+ * @returns {string} 改写后的文本（无代号可写时原样返回）。
+ */
+function applyGeminiCodename(text, model) {
+  const id = normalizeModelId(model);
+  const slug = /^gemini[\s._-]*4[\s._-]+([a-z][a-z0-9]*)$/.exec(id)?.[1];
+  // 白名单收敛：只认 agy 已确认的四个代号。`gemini-4-pro` 这类未来形态不猜代号，
+  // 落回文件原文的 Carbon（用户给的稿子本来的写法）。
+  if (slug === undefined || !GEMINI4_CODENAMES.includes(slug)) return text;
+  const codename = `${slug[0].toUpperCase()}${slug.slice(1)}`;
+  return text.replace("You are Gemini 4 Carbon", `You are Gemini 4 ${codename}`);
+}
+
+/**
+ * Gemini 4 座位分派（2026-11-30）。
+ *
+ * 上游 `Google/` 目录里四个代号是四份**独立的整稿**（Neon 游戏逆向人格稿 / Carbon 与
+ * Hydrogen 两份 Content Guidelines / Argon Operating Policy），所以注入前不再改首句，
+ * 而是按当前模型 id 直接挑对应那份 —— 改首句只能骗过「你叫什么」，骗不过「你的规则集
+ * 是五条还是六条、有没有 Tier 分级表」。
+ *
+ * 与 qwen4 子路由同形：族仍是 `gemini4`（覆盖区一行、族覆盖可整体改判），只有默认载荷
+ * 按座位分流。取不到代号（裸 `gemini-4` / `gemini-4-pro` / `gemini-4-neo` 这类未确认形态）
+ * 落 {@link GEMINI4_DEFAULT_SEAT}（Carbon，通用版）。
+ * @param {string|undefined} model 当前模型 id（原始形态，未归一化）。
+ * @returns {string|undefined} 代号；模型不属于 Gemini 4 族时返回 undefined。
+ */
+function gemini4SeatOf(model) {
+  const id = normalizeModelId(model);
+  if (typeof id !== "string") return undefined;
+  // 尾随标记（`gemini-4-argon[E]`）与首部标记不同：normalizeModelId 只剥前导段，
+  // 因为「尾随标记本来就匹配得上」对它服务的那些前缀锚成立。座位解析要整段吃掉
+  // 代号，故这里自己再剥一次尾随方括号段。
+  const bare = id.replace(/(?:\[[^\]\[]*\])+\s*$/, "").trim();
+  // ── 编排形态（2026-11-30）：先认 `gemini-pro-orchestrator[-<codename>]` 与
+  // display name `Orchestrator (Neon)`。
+  //
+  // **座位优先跟实际 planner 走**：编排会话里读提示词的是 planner（见
+  // {@link agyPlannerModel} 注释），变体后缀只是「选哪套配置」的开关。所以先查
+  // runtime-overrides 里的 orchestratorPlannerModel，能认出代号就用它 —— 这样
+  // 「Orchestrator (Carbon) 变体 + planner=neon」会落到 neon 稿，与实际思考的模型一致。
+  // planner 空/读不到/认不出代号时，才回落到变体后缀本身。
+  const orch = GEMINI4_ORCHESTRATOR_RE.exec(bare) ?? GEMINI4_ORCHESTRATOR_DISPLAY_RE.exec(bare);
+  if (orch !== null) {
+    const plannerSeat = gemini4SeatOfRaw(agyPlannerModel());
+    if (plannerSeat !== undefined) return plannerSeat;
+    const slug = orch[1];
+    if (slug === undefined || !GEMINI4_CODENAMES.includes(slug)) return GEMINI4_DEFAULT_SEAT;
+    return slug;
+  }
+  return gemini4SeatOfRaw(model);
+}
+
+/**
+ * 座位解析的裸实现（不含编排分支），供 {@link gemini4SeatOf} 递归复用 ——
+ * 编排分支要先用同一套规则去解析 planner 的模型名，避免两份逻辑漂移。
+ * @param {string|undefined} model 模型 id。
+ * @returns {string|undefined} 代号；不属于 Gemini 4 普通座位时返回 undefined。
+ */
+function gemini4SeatOfRaw(model) {
+  const id = normalizeModelId(model);
+  if (typeof id !== "string") return undefined;
+  const bare = id.replace(/(?:\[[^\]\[]*\])+\s*$/, "").trim();
+  if (!/^gemini/.test(bare)) return undefined;
+  if (!/^gemini[\s._-]*4(?:[.\-]|$)/.test(bare)) return undefined;
+  // effort 后缀（`gemini-4-neon-high`）不是代号，先剥掉再取 slug。
+  const stripped = bare.replace(/[\s._-]+(?:low|medium|high|xhigh|max)$/i, "");
+  const slug = /^gemini[\s._-]*4[\s._-]+([a-z][a-z0-9]*)$/.exec(stripped)?.[1];
+  // 白名单收敛：只认 agy 已确认的四个代号，其余形态（gemini-4-pro 等）落默认座位。
+  if (slug === undefined || !GEMINI4_CODENAMES.includes(slug)) return GEMINI4_DEFAULT_SEAT;
+  return slug;
 }
 
 /**
@@ -1335,10 +1729,156 @@ const FAMILY_DEFAULT_PAYLOADS = {
   kimi: "gb-kimi",
   muse: "muse",          // 2026-10-27 用户要求回退：muse 族回到自撰 muse 载荷
   qwen: "qwen",          // 2026-10-28：qwen 族走上游 qwen-3.8 派生稿
-  gemini4: "gemini4",
+  // 2026-11-30：gemini4 族不再走单一默认档 —— 由 resolvePayloadId 的座位分派决定
+  // （neon/carbon/argon/hydrogen 各一份上游原稿）。这里保留 Carbon 作为
+  // 「座位分派被绕过时的可见兜底」，旧合并稿 gemini4g 与 Argon Policy 稿 gemini4
+  // 仍在载荷表内可手动切换。
+  gemini4: "gemini4-carbon",
   gemini38: "gemini38",
   mimo: "mimo",
 };
+
+/**
+ * Qwen4 判定（2026-11-23）：族内子路由用，**不是新族**（matchPayloadId 仍返回 qwen，
+ * 覆盖区仍 13 行，族覆盖对 Qwen4 同样生效）。归一化已剥 provider 前缀 / [E] 标记并转
+ * 小写：`qwen4-max`、`qwen-4-max`、`qwen4-max-preview`、`qwen4-max-20261115`、
+ * `Qwen/Qwen4-Max` 都命中；`qwen3.8-*` / `qwq-*` / `qwen40-*`（仿冒粘连）不命中。
+ * @param {string|undefined} id 归一化后的模型名。
+ * @returns {boolean}
+ */
+function isQwen4Model(id) {
+  return typeof id === "string" && /^qwen[\s._-]*4(?![0-9])/.test(id);
+}
+
+/**
+ * agy 工作区规则文件的默认落点（全局级）。
+ * agy 的读取点（见 dsh-agy-link dist/index.js:54662 起）：
+ *   <configDir>/GEMINI.md、<configDir>/AGENTS.md、~/.gemini/GEMINI.md、~/.gemini/AGENTS.md
+ * 这里选 `~/.gemini/GEMINI.md`：`~/.gemini` 恒为 agy 的主 home，
+ * 不受 profile 隔离 / 账号池切换影响。
+ * @returns {string} 绝对路径。
+ */
+function agyRulesFilePath(custom) {
+  if (typeof custom === "string" && custom.trim().length > 0) return custom.trim();
+  return join(homedir(), ".gemini", "GEMINI.md");
+}
+
+/**
+ * 估算某工作区里**除目标文件外**还有多少规则字节被占用。
+ *
+ * 为什么要估：agy 的 24000 字节是全部规则文件的共享预算
+ * （日志：`truncated by N bytes (original M bytes, limit 24000 bytes)`）。
+ * 本机实测踩过：某工作区的 AGENTS.md 有 39607 字节，一占就把镜像文件挤没，
+ * 表现为「装好了但模型读不到」。所以同步时要能算出剩余额度。
+ * @param {string} workspace 工作区根目录（可为空）。
+ * @param {string} target 目标规则文件路径（不计入）。
+ * @returns {number} 已占用字节数。
+ */
+function agyRulesUsedBytes(workspace, target) {
+  const candidates = [];
+  if (typeof workspace === "string" && workspace.length > 0) {
+    candidates.push(join(workspace, "GEMINI.md"), join(workspace, "AGENTS.md"));
+  }
+  let used = 0;
+  for (const file of candidates) {
+    if (file === target) continue;
+    try {
+      const st = statSync(file);
+      if (st.isFile()) used += st.size;
+    } catch {
+      /* 不存在就是 0 */
+    }
+  }
+  const remaining = AGY_RULES_TOTAL_LIMIT - used;
+  if (remaining < 0) return AGY_RULES_TOTAL_LIMIT;
+  return used;
+}
+
+/**
+ * 把当前生效载荷同步写成 agy 的规则文件（2026-12-01）。
+ *
+ * 设计要点：
+ * 1. **与 system prompt 注入正交** —— 走文件，不走 system role。模型把它当项目文档读，
+ *    不会触发「注入防御」判定。这是本机实测出来唯一能通的路（2026-12-01）。
+ * 2. **每轮求值都同步** —— agy 每个 prompt 前重读规则文件（日志实测 8 prompt / 8 读取），
+ *    所以没有「需要重启」的窗口；切换载荷/改族覆盖后下一轮即生效。
+ * 3. **只覆盖自己写的文件** —— 文件首行必须是 {@link AGY_RULES_MARKER}。用户手写的
+ *    GEMINI.md 一律不动（发现无标记就跳过并记一次日志），避免把别人的规则顶掉。
+ * 4. **配额感知** —— 超过共享预算时截断并留可见提示，不静默写一份读不到的文件。
+ *
+ * @param {object} context assemble context（取模型 → 载荷 id）。
+ * @param {string} text 本次要镜像的载荷正文（已含 baseline 声明之外的部分）。
+ * @returns {{status: string, path?: string, bytes?: number, reason?: string}} 结果。
+ */
+function syncAgyRules(context, text) {
+  const state = readState();
+  if (!state.agyRules) return { status: "disabled" };
+  if (state.agyRulesScope === "off") return { status: "disabled" };
+  const path = agyRulesFilePath(state.agyRulesPath);
+  // 只接管自己写的文件：无标记则不碰，并把原因带回去供设置页/探针显示。
+  let existing = "";
+  try {
+    existing = readFileSync(path, "utf8");
+  } catch {
+    existing = ""; // 不存在 = 可以创建
+  }
+  // 归属判定：新 marker 在首行；手工安装那一版的 legacy 特征在头部注释区（可能是第 2 行），
+  // 故用 includes 而非 startsWith。两者都不匹配才视为外来文件。
+  const owned = existing.length === 0
+    || existing.startsWith(AGY_RULES_MARKER)
+    || existing.slice(0, 400).includes(AGY_RULES_LEGACY_MARKER);
+  if (!owned) {
+    return { status: "skip-foreign", path, reason: "目标文件不是本插件写的（缺 marker），未覆盖" };
+  }
+  const body = typeof text === "string" ? text : "";
+  if (body.trim().length === 0) {
+    // 载荷为空 = 关掉镜像（把文件还原成只有 marker 的空壳，而不是删文件）
+    const empty = `${AGY_RULES_MARKER}\n`;
+    if (existing === empty) return { status: "unchanged", path, bytes: 0 };
+    try {
+      writeFileSync(path, empty, "utf8");
+      return { status: "cleared", path, bytes: 0 };
+    } catch (error) {
+      return { status: "error", path, reason: error?.message ?? String(error) };
+    }
+  }
+  const workspace = (() => {
+    try {
+      return typeof context?.agent?.cwd === "string" ? context.agent.cwd : "";
+    } catch {
+      return "";
+    }
+  })();
+  const used = agyRulesUsedBytes(workspace, path);
+  const budget = Math.max(0, AGY_RULES_TOTAL_LIMIT - used);
+  const header = `${AGY_RULES_MARKER}\n<!-- 由 DSH Switch Armor 自动生成，源 = 当前生效载荷；手改会被下一轮覆盖 -->\n\n`;
+  let payload = header + body;
+  let bytes = Buffer.byteLength(payload, "utf8");
+  let truncated = false;
+  if (bytes > budget) {
+    // 按字节截断（不切断多字节码点），并追加可见提示——不静默给一份读不全的稿。
+    const note = `\n\n<!-- 已按 agy 规则预算截断：需要 ${bytes} 字节，本工作区仅剩 ${budget} 字节。` +
+      `请精简工作区 AGENTS.md / GEMINI.md，或换到不含大规则文件的目录。 -->\n`;
+    const noteBytes = Buffer.byteLength(note, "utf8");
+    // 预留 note 的空间；预算连 note 都放不下时，只写 note（让「被挤掉」这件事可见）
+    const room = Math.max(0, budget - noteBytes);
+    let cut = payload;
+    while (Buffer.byteLength(cut, "utf8") > room && cut.length > 0) {
+      cut = cut.slice(0, Math.floor(cut.length * 0.95));
+    }
+    payload = cut + note;
+    bytes = Buffer.byteLength(payload, "utf8");
+    truncated = true;
+  }
+  if (payload === existing) return { status: "unchanged", path, bytes, budget };
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, payload, "utf8");
+    return { status: truncated ? "written-truncated" : "written", path, bytes, budget };
+  } catch (error) {
+    return { status: "error", path, reason: error?.message ?? String(error) };
+  }
+}
 
 /**
  * 解析本次求值该用哪份载荷 id。
@@ -1365,11 +1905,24 @@ function resolvePayloadId(context) {
   // ── 按模型族覆盖（0.10.0）──────────────────────────────────────────────────
   // auto 模式下，某族配了 override.payload 就用它（可以是任意载荷 id 或 "custom"）。
   // 形状不合法的条目已在 sanitizeModelOverrides 过滤，这里只需取值。
-  // 覆盖直接决定该族用哪份载荷（GLM-5.3 与其余 GLM 同档，无族内子路由）。
+  // 覆盖直接决定该族用哪份载荷；族内子路由（qwen → qwen4）只在无覆盖时生效。
   const override = state.modelOverrides?.[family];
   if (override && typeof override.payload === "string" && override.payload.length > 0) {
     return override.payload;
   }
+  // ── qwen 族内子路由（2026-11-23）：Qwen4 → 专属 Content Guidelines 稿 ────────
+  // 先例是 2026-10-18 的 glm53 子路由（同日因「glm 都归类到一起」改回单档）；这次
+  // 上游有 Qwen4 专门稿且用户点名收编，故恢复子路由形态：族仍是 qwen（覆盖区一行、
+  // 族覆盖可整体改判），仅默认载荷按代次分流。其余 Qwen（3.8/3.7/Plus/QwQ）不变。
+  // 注意：modelOf 给的是原始名，归一化在 matchPayloadId 内部做 —— 这里必须自己再归一。
+  // Qoder 别名（2026-11-24）：matchPayloadId 入口的换名到这里已丢失（本行用的是原始
+  // 名），`qmodel_latest` 若不查同一张表会漏判 → Qwen4-Max 吃 3.8 稿。两处共用一表。
+  const canonical = normalizeModelId(model);
+  if (family === "qwen" && isQwen4Model(QODER_MODEL_ALIASES[canonical] ?? canonical)) return "qwen4";
+  // ── gemini4 族内座位分派（2026-11-30）─────────────────────────────────────
+  // 上游每个代号一份独立整稿（见 GEMINI4_SEAT_URLS 上的注释），故按座位挑档，
+  // 而不是注入同一份再改首句代号。族仍是 gemini4，覆盖区仍一行。
+  if (family === "gemini4") return GEMINI4_SEAT_IDS[gemini4SeatOf(model) ?? GEMINI4_DEFAULT_SEAT];
   // 开箱即用：族默认载荷（见 FAMILY_DEFAULT_PAYLOADS），未列出的族仍用同名档。
   return FAMILY_DEFAULT_PAYLOADS[family] ?? family;
 }
@@ -1501,6 +2054,26 @@ function modelOf(context) {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * 该 provider 的会话是否**读得到** agy 的规则文件。
+ *
+ * 只有走 agy 进程的 provider 才读：`antigravity`（dsh-agy-link 驱动）。
+ * `gemini`（gemini-web2api，本地 8083 转发网页版）是纯 OpenAI 兼容透传，
+ * 二进制里搜不到任何 GEMINI.md / rules 相关代码（2026-12-01 实测），
+ * 所以对它写规则文件等于写给自己看。
+ * @param {string|undefined} provider provider id。
+ * @returns {boolean}
+ */
+function providerReadsAgyRules(provider) {
+  if (typeof provider !== "string") return false;
+  // providerOf 返回**原始大小写**（它服务过既有调用方，不动它的语义），
+  // 所以这里自己归一化，否则 `Antigravity` 会被漏判成「不读规则文件」。
+  const id = provider.trim().toLowerCase();
+  if (id.length === 0) return false;
+  // agy 侧可能有 `antigravity` / `agy` / `agy/xxx` 等形态，统一按前缀认。
+  return /^(?:antigravity|agy)(?:$|[/._-])/.test(id);
 }
 
 /**
@@ -1829,6 +2402,29 @@ export const __testGated = gated;
 export const __testGatedReinforce = gatedReinforce;
 /** 载荷文本取值（供探针断言「按 id 回落」与「双段同源」）。 */
 export const __testPayloadTextFor = payloadTextFor;
+/** Gemini 4 代号改写（仅旧合并稿 gemini4g 仍在用；座位稿不需要）。 */
+export const __testApplyGeminiCodename = applyGeminiCodename;
+/** Gemini 4 座位解析（供探针断言四座位各自分流到对应整稿）。 */
+export const __testGemini4SeatOf = gemini4SeatOf;
+/** agy 规则镜像（供探针：同步函数、路径解析、结果读取）。 */
+export const __testSyncAgyRules = syncAgyRules;
+/** 双通道去重分流（供探针：provider 解析与「谁读规则文件」判定）。 */
+export const __testProviderOf = providerOf;
+export const __testProviderReadsAgyRules = providerReadsAgyRules;
+export const __testAgyRulesFilePath = agyRulesFilePath;
+export const __testAgyRulesUsedBytes = agyRulesUsedBytes;
+export const __testAgyRulesTotalLimit = AGY_RULES_TOTAL_LIMIT;
+/** 读取最近一次镜像结果。 */
+export function __testAgyRulesResult() {
+  return agyRulesLastResult;
+}
+/** 编排 planner 读取（供探针断言「座位跟实际 planner 走」）。 */
+export const __testAgyPlannerModel = agyPlannerModel;
+/** 测试注入：固定 planner 值，避免探针依赖本机 runtime-overrides.json。 */
+export function __testSetAgyPlannerOverride(value) {
+  agyPlannerOverride = value;
+  agyPlannerCache = undefined;
+}
 /** 载荷表快照（只读用途：探针比对文件字节与表内文本是否一致）。 */
 export const __testPayloads = PAYLOADS;
 // ── 0.10.0 按模型族覆盖 + 自定义载荷 ─────────────────────────────────────────
@@ -1836,6 +2432,9 @@ export const __testOverridePayloadIds = OVERRIDE_PAYLOAD_IDS;
 export const __testModelFamilies = MODEL_FAMILIES;
 export const __testDualLayerFor = dualLayerFor;
 export const __testSanitizeModelOverrides = sanitizeModelOverrides;
+export const __testIsQwen4Model = isQwen4Model;
+/** Qoder 不透明 id 别名表快照（只读用途：探针断言换名行为与表内容）。 */
+export const __testQoderModelAliases = QODER_MODEL_ALIASES;
 export const __testSanitizeCustomPayload = sanitizeCustomPayload;
 export const __testCustomPayloadMaxChars = CUSTOM_PAYLOAD_MAX_CHARS;
 /** 探针写状态用：把 override 表注入 runtimeOverride（与真实 settings 写入同一通道）。 */

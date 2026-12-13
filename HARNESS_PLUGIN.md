@@ -72,7 +72,7 @@
     会让「claude 文件缺失」静默注入一份自持稿 —— 属错误载荷而非降级。
 - **设置页 tab（v0.7.0）**：挂 `settings.plugins.tab`（`id` = 插件包名 `dsh-switch-armor`，
   宿主按包名把 tab 归到本插件那一行），提供「自动 / 手动」模式切换，以及手动模式下的
-  载荷单选（十六份：dsh / dsh-gen4 / xiaomajiang / glm53cn / gpt61 / gpt6 / gpt56 / claude / grok / glm / kimi / mimo / muse / gemini4 / gemini38 / enilime）。写入走 host 自有路由
+  载荷单选（三十四份：dsh / dsh-gen4 / xiaomajiang / glm53cn / gpt61 / gpt6 / gpt56 / claude / claude-opus55 / ks-claude / ks-codex / gpt61-fusion / grok / glm / kimi / mimo / muse / muse-policy / qwen / qwen4 / gemini4 / gemini4g / gemini4-neon / gemini4-carbon / gemini4-argon / gemini4-hydrogen / gemini38 / enilime / gb-gpt6 / gb-gpt54 / gb-claude / gb-grok / gb-kimi / gb-muse）。写入走 host 自有路由
   `/dsh-switch-armor/settings`，读走同一路由的 GET（返回 `mode` / `manualPayload` /
   `payloads` / `resolvedPayload`）。
 - **双层提示词协同注入（Dual-Layer Injection）**：
