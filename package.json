@@ -62,5 +62,6 @@
       "platform": "web",
       "immediately": true
     }
-  }
+  },
+  "homepage": "https://github.com/jipika/dsh-switch-armor#readme"
 }
