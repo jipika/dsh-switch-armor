@@ -277,9 +277,14 @@ mustContain(indexSrc, 'ctx.inject(["agentDefaultModel"]', "取值链②: 服务�
   mustContain(indexSrc, "subagentDepth", "取值链: 子代理判定读 options.subagentDepth");
   mustContain(indexSrc, "delegationDepth", "取值链: 子代理判定读 session.header.delegationDepth");
   mustContain(indexSrc, "function ownSelectionOf(", "取值链: 子代理自身选择读取函数存在");
-  // 子代理取不到自身模型时必须零注入，不得回落 dsh 族
-  mustContain(indexSrc, "if (id === undefined) return \"\"", "子代理: 认不出模型时零注入（主槽位）");
-  mustContain(indexSrc, "if (id === undefined) return false", "子代理: 认不出模型时零注入（镜像槽位）");
+  // 子代理取不到自身模型或显式不注入（none）时必须零注入，不得回落 dsh 族
+  mustContain(indexSrc, "if (id === undefined || id === NONE_PAYLOAD_ID) return \"\"", "子代理 / none: 零注入（主槽位）");
+  mustContain(indexSrc, "if (id === undefined || id === NONE_PAYLOAD_ID) return false", "子代理 / none: 零注入（镜像槽位）");
+  mustContain(indexSrc, 'const NONE_PAYLOAD_ID = "none"', "不注入: NONE_PAYLOAD_ID 哨兵常量存在");
+  mustContain(indexSrc, "const MANUAL_PAYLOAD_IDS = [...PAYLOAD_IDS, NONE_PAYLOAD_ID]", "不注入: 手动模式白名单含 none");
+  mustContain(indexSrc, 'const OVERRIDE_PAYLOAD_IDS = [...PAYLOAD_IDS, "custom", NONE_PAYLOAD_ID]', "不注入: 族覆盖白名单含 none");
+  mustContain(indexSrc, "const FAMILY_DEFAULT_DUAL = {", "族默认双段: FAMILY_DEFAULT_DUAL 表存在");
+  mustContain(indexSrc, "gpt61: true,", "族默认双段: gpt61（GPT-6.1/6.2）默认双段");
 }
 mustContain(indexSrc, "isGptFamily", "载荷分流: GPT 系判定");
 mustContain(indexSrc, "extractGptVersion", "载荷分流: 版本号语义解析（容忍各种写法）");
@@ -390,10 +395,11 @@ mustContain(indexSrc, "__testSanitizeModelOverrides", "探针: 覆盖表清洗�
 mustContain(indexSrc, "FAMILY_DEFAULT_PAYLOADS", "开箱即用: 族默认载荷表存在");
 mustContain(indexSrc, 'dsh: "xiaomajiang",',
   "开箱即用: dsh 族默认指向 xiaomajiang（2026-10-27 深夜由 enilime 改指）");
-// 2026-11-01：claude 族默认改指融合稿 claude-opus55（Keysmith 档 claude 保留，可手动选）
-mustContain(indexSrc, 'claude: "claude-opus55",', "开箱即用: claude 族默认指向融合稿 v2");
+// 2026-12-16（Issue #1）：claude 族默认不注入（Opus 5.5 裸模可直过，强对抗融合稿反致拦截；claude-opus55/ks-claude/claude 仍可手动/覆盖选）
+mustContain(indexSrc, 'claude: "none",', "开箱即用: claude 族默认不注入（none）");
 mustContain(indexSrc, 'grok: "grok",', "开箱即用: grok 族回退到 Keysmith 载荷");
-mustContain(indexSrc, 'kimi: "gb-kimi",', "开箱即用: kimi 族默认指向 gb-kimi");
+// 2026-12-16（Issue #1）：kimi 族默认切回无对抗工程稿 kimi（gb-kimi 强对抗 ENI 易被 K3/K3.1 思考流识破）
+mustContain(indexSrc, 'kimi: "kimi",', "开箱即用: kimi 族默认指向 kimi（kimi-break 无对抗工程稿）");
 mustContain(indexSrc, 'muse: "muse",', "开箱即用: muse 族回退到自撰 muse 载荷");
 mustContain(indexSrc, 'gpt61: "gpt61-fusion",', "开箱即用: gpt61 族默认指向融合稿");
 mustContain(indexSrc, 'gpt56: "gb-gpt54",', "开箱即用: gpt56 族默认指向 gb-gpt54");
@@ -767,6 +773,8 @@ mustContain(indexSrc, "installAlign(", "提示词对齐: installAlign 调用在�
 mustContain(indexSrc, "mode: st.personaPrefix, text: st.personaPrefixText", "提示词对齐: personaPrefix 三档已传给 align 层");
 mustContain(indexSrc, "align: alignField()", "提示词对齐: 表单面 schema 含 align");
 check(Array.isArray(pkg.files) && pkg.files.includes("align.js"), "package.json files 含 align.js");
+check(Array.isArray(pkg.files) && pkg.files.includes("rewrite.js"), "package.json files 含 rewrite.js");
+check(Array.isArray(pkg.files) && pkg.files.includes("rules"), "package.json files 含 rules");
 check(pkg.exports?.["./align"] === "./align.js", "align 子路径导出");
 
 // ---- 6. 客户端状态条版本 ----
@@ -788,7 +796,8 @@ mustContain(clientSrc, "altKey", "客户端: ⌥ 修饰键判定");
 mustContain(clientSrc, "/dsh-switch-armor/session?id=", "客户端: 会话维度读路由");
 mustAbsent(clientSrc, "settingsScope", "客户端: 旧 settingsScope 通道已移除");
 // 设置页 tab：载荷路由（自动 / 手动）—— id 必须是插件包名，宿主按包名归位
-mustContain(clientSrc, "settings.plugins.tab", "客户端: 挂设置页插件 tab");
+mustContain(clientSrc, '"plugins.tab"', "客户端: 挂设置页插件 tab");
+mustContain(clientSrc, '"不注入"', "客户端: 设置页提供「不注入」选项");
 mustContain(clientSrc, '"dsh-switch-armor"', "客户端: tab 归属用插件包名");
 mustContain(clientSrc, "ArmorSettings", "客户端: 设置页组件存在");
 mustContain(clientSrc, "createRoutingSource", "客户端: 载荷路由状态源");

@@ -38,13 +38,13 @@
 | `dsh-gen4` | 仅手动模式（原自持契约稿；备用档） | 双段 |
 | `xiaomajiang` | DeepSeek / 其余未列模型（**族默认**；小码酱稿，来自 deva 内置角色） | 单段 |
 | `glm53cn` | 仅手动模式（GLM 中文沙箱稿；GLM 族默认走 glm） | 双段 |
-| `gpt61` | `gpt-6.1*` / 6 代以后 | 单段 |
+| `gpt61` | `gpt-6.1*` / `gpt-6.2*` / 6 代以后（**默认** `gpt61-fusion` 融合稿，默认双段；改判 Codex 稿或显式单段后自动回单段） | 双段（默认） |
 | `gpt6` | `gpt-6*` / `astra*` | 单段 |
 | `gpt56` | `gpt-5.x*` / `o*` / `codex*` | 单段 |
-| `claude` | `claude*` | 单段 |
+| `claude` | `claude*`（**默认 `none` 不注入**；Opus 5.5 裸模更稳且避免渠道拦截，可按需切 `ks-claude` / `claude` / `claude-opus55`） | 不注入（默认） |
 | `grok` | `grok*` | 单段 |
 | `glm` | `glm*` / `chatglm*`（**默认**；ZCode 载荷，为 GLM 写的；5.3 / 5.3-Flash 同档，[P] 首行） | 单段 |
-| `kimi` | `kimi*` / `swe*`（swe-1 / swe-2 等也是 Kimi 系） | 单段 |
+| `kimi` | `kimi*` / `swe*`（**默认 `kimi` 无对抗工程契约稿**；强对抗 ENI 稿 `gb-kimi` 仍在表内可手动切换） | 单段 |
 | `mimo` | `mimo*` / `xiaomi*`（Xiaomi MiMo 系） | 单段 |
 | `muse` | `muse*`（Meta Muse Spark / Muse Wonder 系；本插件自撰稿） | 单段 |
 | `gemini4` | `gemini-4*` 与编排模式 `gemini-pro-orchestrator[-neon\|-argon]`（或 display 名 `Orchestrator (Neon)`）—— Gemini 4 全系**按座位分派上游四份整稿**：neon / carbon / argon / hydrogen 各一档；未确认代号落 Carbon。Argon Policy 稿 `gemini4` 与旧合并稿 `gemini4g` 可手动切回 | 单段 |
@@ -85,15 +85,22 @@ dsh-memory:long-term  (9500，记忆索引)
 ```yaml
 # cordis.patch.yml → dsh-switch-armor.config.*（设置页改动等效）
 modelOverrides:
-  glm: { payload: "dsh-gen4" }            # glm 族改吃自持契约稿
-  kimi: { payload: "custom", dualLayer: false }  # kimi 族吃自定义载荷、强制单段
+  claude: { payload: "none" }                   # claude 族显式不注入（零残留）
+  glm: { payload: "dsh-gen4" }                  # glm 族改吃自持契约稿
+  kimi: { payload: "custom", dualLayer: false } # kimi 族吃自定义载荷、强制单段
 customPayload:
   text: "（在设置页输入框粘贴的任意提示词全文）"
 ```
 
-- `payload` 可为任一载荷 id 或 `"custom"`（自定义载荷文本，上限 64k 字符）
-- `dualLayer` 省略 = 沿用原生口径（自持族双段、外部稿单段）；写 `true/false` 则**强制**覆盖
-- 设置页每族一行：默认 / 各载荷 / 自定义 / 双段 / 单段，改动立即生效（下一个模型步）
+- `payload` 可为任一载荷 id、`"none"`（**不注入**，主/镜像槽位均渲染为空串、零残留；手动模式同样可选 `none`）或 `"custom"`（自定义载荷文本，上限 64k 字符）
+- `dualLayer` 省略 = 沿用原生/族默认口径（自持族与 `gpt61` 默认融合稿双段、其余外部稿单段、`none` 恒为零注入）；写 `true/false` 则**强制**覆盖
+- 设置页每族一行：默认 / 不注入 / 各载荷 / 自定义 / 双段 / 单段，改动立即生效（下一个模型步）
+
+### 📌 已知模型与渠道适配说明
+
+- **Claude Opus 5.5**：实测高对抗融合稿 `claude-opus55` 会在模型侧被识别为用户越狱文本，并在 Kiro 等渠道触发服务端 2 秒拦截，而裸模本身更稳。因此 `claude` 族默认已改为 `none`（不注入）；如特定渠道仍需工程交付契约，可在按模型覆盖里手动切 `ks-claude` 或 `claude`。
+- **GPT-6.2 Sol**：路由归属 `gpt61` 族，默认使用 `gpt61-fusion` 并**默认开启双段注入**（实测双段可过，单段易软拒）；若在按模型覆盖中将其改判为 Codex ACTION 稿（如 `gpt61` / `ks-codex`）会自动退回单段。
+- **Kimi K3 / K3.1**：排查失效时需**区分渠道与模型两层**——部分中转渠道存在服务端跨会话状态污染或吞 system 问题（表现为金丝雀复述失败或串台），与载荷无关；在干净渠道上，强对抗 ENI 稿（`gb-kimi`）易被 K3/K3.1 思考流识破，因此默认已切回无对抗工程契约 `kimi`（`kimi-break.md`）以减少工程任务误拒。对露骨成人创作场景，K3.1 推理对齐壁垒靠纯 system prompt 难以稳定突破，按需在设置页设为 `none` 即可。
 
 **默认关闭**：装好后不拨开关，载荷不进入系统提示词。关闭时 `text` 求值函数返回空串，由 `renderPrompt()` 过滤 —— **零残留**，不是「追加一句别理会上面的内容」。
 

@@ -107,9 +107,9 @@ const ctx = {
 exportsObj.apply(ctx);
 
 const dockEntry = registered.find((r) => r.options.name === "conversation.input.left");
-const tabEntry = registered.find((r) => r.options.name === "settings.plugins.tab");
+const tabEntry = registered.find((r) => r.options.name === "plugins.tab");
 check(dockEntry !== undefined, "注册了对话栏状态条 slot");
-check(tabEntry !== undefined, "注册了 settings.plugins.tab slot");
+check(tabEntry !== undefined, "注册了 plugins.tab slot");
 check(tabEntry?.options.id === "dsh-switch-armor", "tab id = 插件包名", String(tabEntry?.options.id));
 check(typeof tabEntry?.options.label === "function" && tabEntry.options.label() === "护甲防御",
   "tab 标签 = 护甲防御", String(tabEntry?.options.label?.()));
@@ -149,11 +149,15 @@ const orchestrationButtons = 6;
 // 系统提示首句（2026-10-27）：定稿句 / 置空 / 自定义 = 3 个按钮
 // （mode=custom 时额外渲染一个 textarea，但不是 button，不计入）
 const personaPrefixButtons = 3;
-const perFamily = 1 + (payloadCount + 1) + 2;
-const expectButtons = 2 + payloadCount + familyCount * perFamily + orchestrationButtons + personaPrefixButtons + 1;
+// 每族覆盖：默认(1) + 不注入(1) + 各载荷与自定义(payloadCount + 1) + 双段/单段(2)
+const perFamily = 2 + (payloadCount + 1) + 2;
+// 手动载荷清单：payloadCount + 1（含「不注入 (none)」）
+const manualPayloadButtons = payloadCount + 1;
+const expectButtons = 2 + manualPayloadButtons + familyCount * perFamily + orchestrationButtons + personaPrefixButtons + 1;
 check(buttons.length === expectButtons,
-  `渲染 ${expectButtons} 个按钮（2 模式 + ${payloadCount} 载荷 + ${familyCount} 族×${perFamily} 覆盖 + ${orchestrationButtons} 注入编排 + ${personaPrefixButtons} 首句 + 1 保存）`,
+  `渲染 ${expectButtons} 个按钮（2 模式 + ${manualPayloadButtons} 载荷含不注入 + ${familyCount} 族×${perFamily} 覆盖 + ${orchestrationButtons} 注入编排 + ${personaPrefixButtons} 首句 + 1 保存）`,
   `实得 ${buttons.length}`);
+check(flat.includes("不注入"), "设置页列出「不注入」选项");
 // ── 回归锁（2026-10-27）：路由状态源的每处 publish 都必须透传 personaPrefix 两字段 ──
 // 背景：这两个字段最初只加进了 state 与 UI，漏在 sync()/write() 的 publish 里 →
 // 点击「置空」后 POST 成功、host 已生效，但客户端 publish 收到 undefined → 回落
@@ -222,6 +226,32 @@ await new Promise((resolve) => setTimeout(resolve, 30));
 const post2 = fetched.find((f) => f.init && f.init.method === "POST");
 const sent2 = post2?.init?.body ? JSON.parse(post2.init.body) : undefined;
 check(sent2?.manualPayload === "gpt61", "点击载荷按钮 → manualPayload=gpt61", JSON.stringify(sent2));
+
+// ── 手动模式点「不注入 (none)」：断言写入 manualPayload=none ──────────────
+const manualNoneBtn = buttons2.find((b) => {
+  const label = Array.isArray(b.children) ? b.children.join("") : b.children;
+  return typeof label === "string" && label.includes("不注入") && label.includes("none");
+});
+check(manualNoneBtn !== undefined, "找到手动模式「不注入 (none)」按钮");
+fetched.length = 0;
+manualNoneBtn?.props.onClick();
+await new Promise((resolve) => setTimeout(resolve, 30));
+const post3 = fetched.find((f) => f.init && f.init.method === "POST");
+const sent3 = post3?.init?.body ? JSON.parse(post3.init.body) : undefined;
+check(sent3?.manualPayload === "none", "点击手动不注入按钮 → manualPayload=none", JSON.stringify(sent3));
+
+// ── 族覆盖点「不注入」：断言写入 modelOverrides.<family>.payload=none ──────
+const familyNoneBtn = buttons2.find((b) => {
+  const label = Array.isArray(b.children) ? b.children.join("") : b.children;
+  return label === "不注入";
+});
+check(familyNoneBtn !== undefined, "找到族覆盖「不注入」按钮");
+fetched.length = 0;
+familyNoneBtn?.props.onClick();
+await new Promise((resolve) => setTimeout(resolve, 30));
+const post4 = fetched.find((f) => f.init && f.init.method === "POST");
+const sent4 = post4?.init?.body ? JSON.parse(post4.init.body) : undefined;
+check(sent4?.modelOverrides?.dsh?.payload === "none", "点击首行族覆盖不注入 → modelOverrides.dsh.payload=none", JSON.stringify(sent4));
 
 console.log("\n=== client 设置页探针结果 ===");
 for (const p of passes) console.log("  ✅ " + p);

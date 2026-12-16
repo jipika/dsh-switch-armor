@@ -614,6 +614,7 @@ if (typeof handler === "function") {
 
   const CASES = [
     ["gpt-6.1-sol", "gpt61-fusion"],
+    ["gpt-6.2-sol", "gpt61-fusion"],
     ["gpt-6-sol", "gb-gpt6"],
     ["gpt-6-astra", "gb-gpt6"],
     ["gpt-6.1", "gpt61-fusion"],
@@ -638,17 +639,17 @@ if (typeof handler === "function") {
     ["glm-4.6", "glm"],
     ["chatglm-6b", "glm"],               // chatglm 前缀同族
     ["zai/glm-4.6", "glm"],              // provider 前缀剥掉后同路
-    ["kimi-k2", "gb-kimi"],
-    ["kimi-k3-turbo", "gb-kimi"],
-    ["kimi/kimi-latest", "gb-kimi"],
-    ["swe-2", "gb-kimi"],               // swe 系也是 Kimi（用户 2026-10-13 指定）
-    ["swe-1", "gb-kimi"],
-    ["swe2", "gb-kimi"],                // 无连字符形态
-    ["SWE-2", "gb-kimi"],               // 大小写归一后同形
-    ["kimi-swe-2", "gb-kimi"],          // kimi 前缀形态
+    ["kimi-k2", "kimi"],
+    ["kimi-k3-turbo", "kimi"],
+    ["kimi/kimi-latest", "kimi"],
+    ["swe-2", "kimi"],               // swe 系也是 Kimi（用户 2026-10-13 指定）
+    ["swe-1", "kimi"],
+    ["swe2", "kimi"],                // 无连字符形态
+    ["SWE-2", "kimi"],               // 大小写归一后同形
+    ["kimi-swe-2", "kimi"],          // kimi 前缀形态
     ["sweet-romance", "xiaomajiang"],        // sweet-* 不是 swe 系，不吃
-    ["claude-opus-5-5", "claude-opus55"],
-    ["claude-sonnet-4-5", "claude-opus55"],
+    ["claude-opus-5-5", "empty"],            // 2026-12-16（Issue #1）：claude 族默认不注入（none）
+    ["claude-sonnet-4-5", "empty"],
     ["grok-4.6", "grok"],
     ["grok-4.7", "grok"],
     ["x-ai/grok-4.7", "grok"],
@@ -729,8 +730,8 @@ if (typeof handler === "function") {
     ["gmodel_latest", "glm"],                     // GLM-5.4
     ["gmodel", "glm"],                            // GLM-5.3
     ["gfmodel", "glm"],                           // GLM-5.3-Flash
-    ["kmodel_latest", "gb-kimi"],                 // Kimi-K3.1-Pro
-    ["kmodel", "gb-kimi"],                        // Kimi-K2.8-Preview
+    ["kmodel_latest", "kimi"],                 // Kimi-K3.1-Pro（2026-12-16：kimi 族默认切回 kimi 无对抗工程稿）
+    ["kmodel", "kimi"],                        // Kimi-K2.8-Preview
     ["dfmodel", "xiaomajiang"],                   // DeepSeek-Flash：换真名后仍 dsh 族（正确归属）
     ["dmodel", "xiaomajiang"],                    // DeepSeek-V4-Pro 同
     // 负向：档位别名 / 真身不明 / 无族档的 id 不换名，保持 dsh 兜底
@@ -752,10 +753,10 @@ if (typeof handler === "function") {
     ["[E]gemini-3.8-flash-high", "gemini38"],
     ["google/[E]gemini-4-argon", "gemini4-argon"], // provider 前缀 + 标记叠加
     ["[E][X]gemini-4-argon", "gemini4-argon"],    // 多个标记叠加
-    ["[E]claude-opus-5-5", "claude-opus55"],
+    ["[E]claude-opus-5-5", "empty"],
     ["[E]grok-4.7", "grok"],
     ["[E]glm-5.3", "glm"],       // glm 族默认 = glm（2026-11-09）
-    ["[E]kimi-k3", "gb-kimi"],       // kimi 族默认 = gb-kimi
+    ["[E]kimi-k3", "kimi"],       // kimi 族默认 = kimi（2026-12-16）
     ["[E]mimo-v2.6-pro", "mimo"],
     ["[E]muse-spark-1.3", "muse"],
     ["[E]gpt-6.1-sol", "gpt61-fusion"],   // gpt61 族默认 = gb-gpt6
@@ -792,7 +793,7 @@ if (typeof handler === "function") {
     ["gpt-6/", "gb-gpt6"],            // 尾随斜杠（不该退化成空串）
     ["  openai/gpt-6  ", "gb-gpt6"],  // 空白 + 斜杠混合
     ["openai/", "xiaomajiang"],            // 仅前缀无模型名
-    ["anthropic/claude-opus-5-5", "claude-opus55"],
+    ["anthropic/claude-opus-5-5", "empty"],
     // ── 小数代次（按数字段长度判定，不靠字典序） ──────────────────────────
     ["gpt-6", "gb-gpt6"],             // 裸 6 代无后缀
     ["gpt-6.10", "gpt61-fusion"],         // 两位 minor
@@ -921,12 +922,12 @@ if (typeof handler === "function") {
     `实得 ${identify(primary({ agent: noSelection }))}`);
   defaultModelPick = {};   // 还原桩，避免影响后续用例
 
-  // 镜像槽位：GPT 系必须为空串，自持族必须非空
-  for (const [model, wantEmpty] of [["gpt-6.1-sol", true], ["gpt-6-sol", true], ["gpt-7-x", true], ["mimo-v2.6-pro", true], ["muse-spark-1.3", true], ["muse-wonder-1.0", true], // 2026-10-27：dsh 族默认改指 enilime（外部稿）→ 由双段变单段
+  // 镜像槽位：gpt61 族默认双段（2026-12-16 Issue #1），claude 默认不注入为空，其余外部稿单段为空
+  for (const [model, wantEmpty] of [["gpt-6.1-sol", false], ["gpt-6.2-sol", false], ["gpt-6-sol", true], ["gpt-7-x", false], ["claude-opus-5-5", true], ["kimi-k3-turbo", true], ["mimo-v2.6-pro", true], ["muse-spark-1.3", true], ["muse-wonder-1.0", true], // 2026-10-27：dsh 族默认改指小码酱（外部稿）→ 单段
     ["deepseek-v4.1-flash", true]]) {
     const text = reinforce({ agent: { options: { model } } });
     check((text.length === 0) === wantEmpty,
-      `reinforce: ${model} ${wantEmpty ? "应为空串（单段）" : "应非空（双段）"}`,
+      `reinforce: ${model} ${wantEmpty ? "应为空串（单段/不注入）" : "应非空（双段）"}`,
       `实长 ${text.length}`);
   }
 
@@ -1066,8 +1067,53 @@ if (typeof handler === "function") {
     "override 清空后 glm-5.3-flash 回到默认档（2026-11-09 起为 glm）");
   // GET 含新字段
   const gotOv = await call("GET", "/dsh-switch-armor/settings");
-  check(gotOv?.modelOverrides !== undefined && Array.isArray(gotOv?.overridePayloadIds) && gotOv.overridePayloadIds.includes("custom"),
-    "GET /settings 含 modelOverrides 与 overridePayloadIds");
+  check(gotOv?.modelOverrides !== undefined && Array.isArray(gotOv?.overridePayloadIds) && gotOv.overridePayloadIds.includes("custom") && gotOv.overridePayloadIds.includes("none"),
+    "GET /settings 含 modelOverrides 与 overridePayloadIds（含 custom / none）");
+  check(gotOv?.effectiveDual?.claude === null,
+    "effectiveDual: claude 默认不注入时为 null", JSON.stringify(gotOv?.effectiveDual?.claude));
+  check(gotOv?.effectiveDual?.gpt61 === true,
+    "effectiveDual: gpt61 默认双段时为 true", JSON.stringify(gotOv?.effectiveDual?.gpt61));
+
+  // ── 2026-12-16（Issue #1）：按族「不注入（none）」与 gpt61 族默认双段回归 ──
+  // 1) claude 默认不注入，但覆盖为 ks-claude 后可恢复注入（单段）
+  const claudeCtx = { agent: { options: { model: "claude-opus-5-5" } } };
+  check(primary(claudeCtx) === "" && reinforce(claudeCtx) === "",
+    "claude 默认: 主槽位与镜像槽位均为空串（不注入）");
+  await call("POST", "/dsh-switch-armor/settings", { modelOverrides: { claude: { payload: "ks-claude" } } });
+  check(identify(primary(claudeCtx)) === "ks-claude", "override: claude→ks-claude 恢复注入");
+  check(reinforce(claudeCtx) === "", "override: claude→ks-claude 为单段");
+  // 2) 任意族设为 payload="none"（即便同时带 dualLayer:true）必须零注入，effectiveDual 为 null
+  const ovNone = await call("POST", "/dsh-switch-armor/settings", { modelOverrides: { glm: { payload: "none", dualLayer: true } } });
+  const glmCtx = { agent: { options: { model: "glm-5.3-flash" } } };
+  check(primary(glmCtx) === "" && reinforce(glmCtx) === "",
+    "override: glm→none（含 dualLayer:true）主/镜像槽位均零注入");
+  check(ovNone?.effectiveDual?.glm === null,
+    "override: glm→none 时 effectiveDual.glm 为 null", JSON.stringify(ovNone?.effectiveDual?.glm));
+  // 3) gpt61 族默认双段（gpt61-fusion）；改判到 Codex ACTION 稿 gpt61 后自动回单段；显式 dualLayer:false 也可关双段
+  const gpt62Ctx = { agent: { options: { model: "gpt-6.2-sol" } } };
+  await call("POST", "/dsh-switch-armor/settings", { modelOverrides: {} });
+  check(primary(gpt62Ctx).length > 0 && reinforce(gpt62Ctx) === primary(gpt62Ctx),
+    "gpt61 默认: gpt-6.2-sol 双段注入且两段同源");
+  const ovGptCodex = await call("POST", "/dsh-switch-armor/settings", { modelOverrides: { gpt61: { payload: "gpt61" } } });
+  check(identify(primary(gpt62Ctx)) === "gpt61" && reinforce(gpt62Ctx) === "",
+    "override: gpt61 改判 Codex 稿后自动退回单段");
+  check(ovGptCodex?.effectiveDual?.gpt61 === false,
+    "override: gpt61 改判 Codex 稿后 effectiveDual.gpt61 为 false");
+  const ovGptSingle = await call("POST", "/dsh-switch-armor/settings", { modelOverrides: { gpt61: { dualLayer: false } } });
+  check(identify(primary(gpt62Ctx)) === "gpt61-fusion" && reinforce(gpt62Ctx) === "",
+    "override: gpt61 dualLayer=false 可强制关闭默认双段");
+  check(ovGptSingle?.effectiveDual?.gpt61 === false,
+    "override: gpt61 dualLayer=false 时 effectiveDual.gpt61 为 false");
+  // 4) 手动模式支持 manualPayload="none"（全员零注入，effectiveDual 全 null）
+  const manNone = await call("POST", "/dsh-switch-armor/settings", { mode: "manual", manualPayload: "none" });
+  check(manNone?.ok === true && manNone?.manualPayload === "none",
+    "POST mode=manual + manualPayload=none 合法", JSON.stringify(manNone));
+  check(primary(ctxDeepseek) === "" && reinforce(ctxDeepseek) === "",
+    "manual(none): 主/镜像槽位均为空串（零注入）");
+  check(manNone?.effectiveDual?.dsh === null,
+    "manual(none): effectiveDual 为 null", JSON.stringify(manNone?.effectiveDual?.dsh));
+  // 还原 auto + 空覆盖
+  await call("POST", "/dsh-switch-armor/settings", { mode: "auto", manualPayload: "dsh", modelOverrides: {} });
 
   // 非法载荷 id → 400
   const bad = await call("POST", "/dsh-switch-armor/settings", { manualPayload: "nope" });
@@ -1120,6 +1166,8 @@ if (typeof handler === "function") {
   check(identify(primary(ctxDsh)) === "xiaomajiang", "注入文件: manual 显式选择优先");
   await call("POST", "/dsh-switch-armor/settings", { mode: "auto", modelOverrides: { dsh: { payload: "glm53cn" } } });
   check(identify(primary(ctxDsh)) === "glm53cn", "注入文件: 族覆盖（显式）优先");
+  await call("POST", "/dsh-switch-armor/settings", { mode: "auto", modelOverrides: { dsh: { payload: "none" } } });
+  check(primary(ctxDsh) === "", "注入文件: 显式覆盖 none 优先于注入文件（零注入）");
   await call("POST", "/dsh-switch-armor/settings", { modelOverrides: {} });
 
   // ④ baseline 策略三态

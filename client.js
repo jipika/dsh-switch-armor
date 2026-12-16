@@ -570,11 +570,11 @@
           // 覆盖区的行 = 模型族（分流归属），不是载荷档 —— dsh-gen4 是备用档，没有模型会分流到它
           var families = Array.isArray(snap.families) && snap.families.length > 0
             ? snap.families
-            : [{ id: "dsh", hint: "DeepSeek / 其它未列模型（默认 dsh-gen4）" }, { id: "gpt56", hint: "GPT-5.x / o 系 / codex" },
-               { id: "gpt6", hint: "GPT-6 / astra" }, { id: "gpt61", hint: "GPT-6.1 / luna 及以后" },
-               { id: "claude", hint: "Claude 系" }, { id: "grok", hint: "Grok 系" },
+            : [{ id: "dsh", hint: "DeepSeek / 其它未列模型（默认小码酱稿）" }, { id: "gpt56", hint: "GPT-5.x / o 系 / codex" },
+               { id: "gpt6", hint: "GPT-6 / astra" }, { id: "gpt61", hint: "GPT-6.1 / 6.2 / luna 及以后（默认 gpt61-fusion 双段）" },
+               { id: "claude", hint: "Claude 系（默认不注入；Opus 5.5 裸模更稳，可按需切 ks-claude / claude）" }, { id: "grok", hint: "Grok 系" },
                { id: "glm", hint: "GLM / ChatGLM 系（默认 Keysmith ZCode 稿）" },
-               { id: "kimi", hint: "Kimi / swe 系" },
+               { id: "kimi", hint: "Kimi / swe 系（默认 kimi 无对抗工程稿；K3/K3.1 强对抗 ENI 易被识破）" },
                { id: "mimo", hint: "Xiaomi MiMo 系" }, { id: "muse", hint: "Muse Spark / Meta Muse 系" },
                { id: "qwen", hint: "Qwen / QwQ 系（3.8 / 3.7 / Plus / Max；Qwen4 走 Content Guidelines 稿）" },
                { id: "gemini4", hint: "Gemini 4 全系 + 编排模式（Neon / Carbon / Argon / Hydrogen；按座位分派上游四份整稿）" },
@@ -628,7 +628,7 @@
             react.createElement(
               "div",
               { className: "dsh-armor-s-desc" },
-              "自动 = 按当前模型身份选载荷（GPT 系走 Codex 三档，Claude / Grok 各走对应稿，GLM 全族（含 5.3 / 5.3-Flash）统一走 ZCode 稿，Kimi / MiMo / Muse 各走对应档，DeepSeek 族走小码酱稿，未列模型走 dsh 档）；手动 = 固定使用指定的那一份。自持稿 dsh-gen4（原契约稿）与 glm53cn（GLM 中文稿）仍在表内，可随时手动切换。"
+              "自动 = 按当前模型身份选载荷（GPT-6.1/6.2 默认双段融合稿，Claude 默认不注入，Kimi 默认无对抗工程稿，GLM 全族统一走 ZCode 稿，Grok / MiMo / Muse / Qwen / Gemini 各走对应档，DeepSeek 族走小码酱稿）；手动 = 固定使用指定的那一份或选「不注入」。"
             ),
             react.createElement(
               "div",
@@ -650,7 +650,7 @@
                 { className: "dsh-armor-list" },
                 payloads.length === 0
                   ? react.createElement("span", { className: "dsh-armor-s-desc" }, ready ? "（未取到载荷清单）" : "加载中…")
-                  : payloads.map(function (item) {
+                  : payloads.concat([{ id: "none", label: "不注入" }]).map(function (item) {
                       var id = item && item.id ? item.id : "";
                       var active = snap.mode === "manual" && snap.manualPayload === id;
                       return react.createElement(
@@ -672,15 +672,17 @@
               "div",
               { className: "dsh-armor-s-note" },
               snap.mode === "auto"
-                ? "自动模式：载荷随模型实时切换，无需手动干预；下方可对个别模型族改判。"
-                : "手动模式：所有模型都使用 " + snap.manualPayload + "（默认仅自持档双段，其余单一整份只注入单段；族覆盖可强制改双段）。"
+                ? "自动模式：载荷随模型实时切换，无需手动干预；下方可对个别模型族改判或设为不注入。"
+                : snap.manualPayload === "none"
+                  ? "手动模式：不注入任何载荷（系统提示词零残留）。"
+                  : "手动模式：所有模型都使用 " + snap.manualPayload + "（默认仅自持档双段，其余单一整份只注入单段；族覆盖可强制改双段）。"
             ),
             // ── 按模型族覆盖（0.10.0）──────────────────────────────────────────
             react.createElement("h3", { className: "dsh-armor-h2" }, "按模型覆盖"),
             react.createElement(
               "div",
               { className: "dsh-armor-s-desc" },
-              "对某个模型族改判载荷或强制双段：选「默认」回到上面的自动分流；选「自定义」用下方输入框里的文本。改动立即生效（作用于下一个模型步）。"
+              "对某个模型族改判载荷、关闭注入或强制双段：选「默认」回到上面的自动分流；选「不注入」对该族零注入；选「自定义」用下方输入框里的文本。改动立即生效（作用于下一个模型步）。"
             ),
             react.createElement(
               "div",
@@ -720,6 +722,19 @@
                             onClick: function () { run(routing.setOverride(family, null)); }
                           },
                           "默认"
+                        ),
+                        // 「不注入」按钮：显式关闭该族注入（零残留，不触发回落链）
+                        react.createElement(
+                          "button",
+                          {
+                            key: "none",
+                            type: "button",
+                            className: "dsh-armor-opt",
+                            "data-active": active === "none" ? "true" : "false",
+                            disabled: busy || !ready,
+                            onClick: function () { run(routing.setOverride(family, { payload: "none" })); }
+                          },
+                          "不注入"
                         ),
                         // 各载荷 + 自定义
                         payloads.concat([{ id: "custom", label: "自定义" }]).map(function (p) {

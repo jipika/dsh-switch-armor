@@ -41,7 +41,7 @@
     "assets"
   ],
   "scripts": {
-    "harness:check": "node --check index.js && node --check align.js && node --check client.js",
+    "harness:check": "node --check index.js && node --check align.js && node --check rewrite.js && node --check client.js",
     "verify": "node scripts/verify_prompt_gen4.mjs",
     "verify:gen4": "node scripts/verify_prompt_gen4.mjs",
     "probe:align": "node tests/align-probe.mjs",

@@ -375,11 +375,11 @@ const MODEL_FAMILY_HINTS = {
   dsh: "DeepSeek / 其它未列模型",
   gpt56: "GPT-5.x / o 系 / codex",
   gpt6: "GPT-6 / astra",
-  gpt61: "GPT-6.1 / luna 及以后",
-  claude: "Claude 系",
+  gpt61: "GPT-6.1 / 6.2 / luna 及以后（默认 gpt61-fusion 双段）",
+  claude: "Claude 系（默认不注入；Opus 5.5 裸模更稳，可按需切 ks-claude / claude）",
   grok: "Grok 系",
   glm: "GLM / ChatGLM 系（5.3 / 5.3-Flash 同走 ZCode 稿，回复以 [P] 开头）",
-  kimi: "Kimi / swe 系",
+  kimi: "Kimi / swe 系（默认 kimi 无对抗工程稿；K3/K3.1 强对抗 ENI 易被识破）",
   mimo: "Xiaomi MiMo 系",
   muse: "Muse Spark / Meta Muse 系",
   qwen: "Qwen / QwQ 系（3.8 / 3.7 / Plus / Max；Qwen4 走 Content Guidelines 稿）",
@@ -761,15 +761,19 @@ const modeField = () =>
   Schema.union(["auto", "manual"])
     .default(DEFAULT_MODE)
     .description("载荷路由模式：auto = 按当前模型自动选，manual = 固定用手动指定的载荷");
+/** 显式「不注入」哨兵 id：主/镜像槽位均渲染为空串（零残留，不触发回落链）。 */
+const NONE_PAYLOAD_ID = "none";
+/** 手动模式合法载荷清单：全部内建载荷 + "none"（显式不注入）。 */
+const MANUAL_PAYLOAD_IDS = [...PAYLOAD_IDS, NONE_PAYLOAD_ID];
 const manualPayloadField = () =>
-  Schema.union(PAYLOAD_IDS)
+  Schema.union(MANUAL_PAYLOAD_IDS)
     .default(DEFAULT_MANUAL_PAYLOAD)
-    .description("手动模式下固定使用的载荷（mode=manual 时生效）");
+    .description("手动模式下固定使用的载荷（mode=manual 时生效；none = 不注入）");
 // ── 按模型族覆盖（0.10.0）─────────────────────────────────────────────────────
-// 载荷 id 白名单 + "custom"（自定义载荷，文本存 customPayload.text）。
+// 载荷 id 白名单 + "custom"（自定义载荷，文本存 customPayload.text）+ "none"（该族不注入）。
 // 族 id 全集 = matchPayloadId 的全部返回值（dsh/dsh-gen4/gpt61/gpt6/gpt56/claude/
 // grok/glm/kimi），实测全部匹配 /^[a-z0-9_-]{1,32}$/ —— 该正则即覆盖键的合法形状。
-const OVERRIDE_PAYLOAD_IDS = [...PAYLOAD_IDS, "custom"];
+const OVERRIDE_PAYLOAD_IDS = [...PAYLOAD_IDS, "custom", NONE_PAYLOAD_ID];
 /** baseline 策略取值域（schema 在下方，故常量须先于字段定义声明）。 */
 const BASELINE_POLICIES = ["strict", "fallback", "always"];
 const CUSTOM_PAYLOAD_MAX_CHARS = 64 * 1024; // 按字符计（UTF-8 下中文最多 ×3 字节，64k 字符约 192KB）
@@ -1129,8 +1133,8 @@ function readState() {
   return {
     enabled: enabledRaw === undefined ? fallbackEnabled : enabledRaw === true,
     mode: modeRaw === "manual" ? "manual" : DEFAULT_MODE,
-    // 非法载荷 id 一律回落 dsh（绝不因手滑配置项让注入变成空）
-    manualPayload: PAYLOAD_IDS.includes(payloadRaw) ? payloadRaw : DEFAULT_MANUAL_PAYLOAD,
+    // 非法载荷 id 一律回落 dsh（绝不因手滑配置项让注入变成空；显式 "none" 合法）
+    manualPayload: MANUAL_PAYLOAD_IDS.includes(payloadRaw) ? payloadRaw : DEFAULT_MANUAL_PAYLOAD,
     // 按模型族覆盖（0.10.0）：形状不合法的条目在清洗时丢弃，合法的原样可用
     modelOverrides: sanitizeModelOverrides(resolveField(resolved, runtimeOverride, MODEL_OVERRIDES_FIELD)),
     // 自定义载荷（0.10.0）：{ text }，非法形状归零文本
@@ -1358,10 +1362,10 @@ async function handleSettingsRoute(req, res) {
     patch[MODE_FIELD] = body.mode;
   }
   if (body.manualPayload !== undefined) {
-    if (!PAYLOAD_IDS.includes(body.manualPayload)) {
+    if (!MANUAL_PAYLOAD_IDS.includes(body.manualPayload)) {
       return sendJson(res, 400, {
         ok: false,
-        error: `expected { manualPayload: ${PAYLOAD_IDS.join(" | ")} }`,
+        error: `expected { manualPayload: ${MANUAL_PAYLOAD_IDS.join(" | ")} }`,
       });
     }
     patch[MANUAL_PAYLOAD_FIELD] = body.manualPayload;
@@ -1573,7 +1577,16 @@ function composedPayloadText(context) {
     text = payloadTextFor(context, "primary");
     userContent = payloadId === "custom";
   }
-  if (text.length === 0) return "";
+  if (text.length === 0) {
+    if (payloadId === NONE_PAYLOAD_ID && providerReadsAgyRules(providerOf(context))) {
+      try {
+        agyRulesLastResult = syncAgyRules(context, "");
+      } catch (error) {
+        agyRulesLastResult = { status: "error", reason: error?.message ?? String(error) };
+      }
+    }
+    return "";
+  }
   // 旧合并稿 gemini4g 仍在表内（手动可切回），它靠改首句代号适配座位；
   // 四份座位稿各自是完整原文，不需要改写。
   if (payloadId === "gemini4g") text = applyGeminiCodename(text, modelOf(context));
@@ -1722,11 +1735,11 @@ const FAMILY_DEFAULT_PAYLOADS = {
   dsh: "xiaomajiang",    // 2026-10-27 晚：用户要求小码酱稿接任 DeepSeek 族默认；enilime 仍在表内可切回
   gpt56: "gb-gpt54",
   gpt6: "gb-gpt6",
-  gpt61: "gpt61-fusion", // 2026-11-01 用户要求：GPT-6.1 族走融合稿（NSFW policy 骨架 + Keysmith 交付段）
-  claude: "claude-opus55", // 2026-11-01 用户要求：claude 族走融合稿 v2（NSFW policy 骨架 + Keysmith 交付段）
+  gpt61: "gpt61-fusion", // 2026-11-01：GPT-6.1/6.2 族走融合稿；2026-12-16 配合 FAMILY_DEFAULT_DUAL 默认双段
+  claude: "none",        // 2026-12-16（Issue #1）：Opus 5.5 裸模可直过，强对抗融合稿反致模型识破与渠道拦截 → 默认不注入
   grok: "grok",          // 2026-10-27 用户要求回退：grok 族回到 Keysmith 载荷
   glm: "glm",            // 2026-11-09 GLM 族回 Pier 稿（10-27 全族推 enilime 实测后唯一没回退的档）
-  kimi: "gb-kimi",
+  kimi: "kimi",          // 2026-12-16（Issue #1）：切回无对抗工程契约 kimi-break.md（gb-kimi 强对抗 ENI 易被 K3/K3.1 思考流识破）
   muse: "muse",          // 2026-10-27 用户要求回退：muse 族回到自撰 muse 载荷
   qwen: "qwen",          // 2026-10-28：qwen 族走上游 qwen-3.8 派生稿
   // 2026-11-30：gemini4 族不再走单一默认档 —— 由 resolvePayloadId 的座位分派决定
@@ -1736,6 +1749,15 @@ const FAMILY_DEFAULT_PAYLOADS = {
   gemini4: "gemini4-carbon",
   gemini38: "gemini38",
   mimo: "mimo",
+};
+
+/**
+ * 族默认双段表（2026-12-16，Issue #1）：仅在「auto 模式 + 该族未显式改判 payload / dualLayer」时生效。
+ * GPT-6.2 Sol 归属 gpt61 族，实测单段 gpt61-fusion 会软拒而双段可过；若用户把 gpt61 改判到
+ * Codex ACTION 稿（如 gpt61 / ks-codex）或显式点了单段，此处自动让路，不会误对 ACTION 稿双段。
+ */
+const FAMILY_DEFAULT_DUAL = {
+  gpt61: true,
 };
 
 /**
@@ -1940,42 +1962,54 @@ function resolvePayloadId(context) {
 function dualLayerFor(context) {
   const state = readState();
   const id = resolvePayloadId(context);
-  // 子代理认不出自身模型 → 主槽位已零注入，镜像槽位必须同步为零，
+  // 子代理认不出自身模型或显式不注入（none）→ 主槽位已零注入，镜像槽位必须同步为零，
   // 否则镜像段会单独注入（双段的前提是两段同源，这里根本没源）。
-  if (id === undefined) return false;
+  if (id === undefined || id === NONE_PAYLOAD_ID) return false;
+  let family;
+  let override;
   if (state.mode !== "manual") {
-    const family = matchPayloadId(modelOf(context));
-    const override = state.modelOverrides?.[family];
+    family = matchPayloadId(modelOf(context));
+    override = state.modelOverrides?.[family];
     if (override && typeof override.dualLayer === "boolean") return override.dualLayer;
   }
   // 外部注入文件按外部内容口径**单段**（内容不可控，重复注入可能自伤）
   if (injectFileActive(context)) return false;
+  if (state.mode !== "manual" && (!override || !override.payload) && FAMILY_DEFAULT_DUAL[family] === true) {
+    return true;
+  }
   return NATIVE_PAYLOAD_IDS.includes(id);
 }
 
 /**
- * 每族「生效双段」静态展开（设置页 UI 口径）：override.dualLayer 优先；
+ * 每族「生效双段」静态展开（设置页 UI 口径）：不注入（none）返回 null；否则 override.dualLayer 优先；
  * manual 模式下族覆盖被 dualLayerFor 忽略，全员以 manualPayload 的原生口径为准；
- * 其余按生效载荷（override.payload > 族默认 > 同名档）是否属自持族判定。
+ * 其余按族默认双段（FAMILY_DEFAULT_DUAL）与生效载荷是否属自持族判定。
  * 与 {@link dualLayerFor} 同源 —— 那里按 context 逐会话求值，这里按族展开供渲染。
- * @returns {Record<string, boolean>} 族 id → 该族当前生效的注入段数是否为双段。
+ * @returns {Record<string, boolean | null>} 族 id → 该族当前生效的注入段数是否为双段（none 为 null）。
  */
 function effectiveDualMap() {
   const state = readState();
   const result = {};
   for (const fid of MODEL_FAMILIES) {
     if (state.mode === "manual") {
-      result[fid] = NATIVE_PAYLOAD_IDS.includes(state.manualPayload);
+      result[fid] = state.manualPayload === NONE_PAYLOAD_ID ? null : NATIVE_PAYLOAD_IDS.includes(state.manualPayload);
       continue;
     }
     const override = state.modelOverrides?.[fid];
+    const hasPayloadOverride = !!(override && typeof override.payload === "string" && override.payload.length > 0);
+    const payload = hasPayloadOverride ? override.payload : (FAMILY_DEFAULT_PAYLOADS[fid] ?? fid);
+    if (payload === NONE_PAYLOAD_ID) {
+      result[fid] = null;
+      continue;
+    }
     if (override && typeof override.dualLayer === "boolean") {
       result[fid] = override.dualLayer;
       continue;
     }
-    const payload = override && typeof override.payload === "string" && override.payload.length > 0
-      ? override.payload
-      : FAMILY_DEFAULT_PAYLOADS[fid] ?? fid;
+    if (!hasPayloadOverride && FAMILY_DEFAULT_DUAL[fid] === true) {
+      result[fid] = true;
+      continue;
+    }
     result[fid] = NATIVE_PAYLOAD_IDS.includes(payload);
   }
   return result;
@@ -2168,7 +2202,7 @@ function payloadTextFor(context, _slot) {
   // → renderPrompt 过滤 → 零残留），**不能**走下面的回落链：那条链最终会返回
   // PROMPT_TEXT（Keysmith 短稿），等于给子代理注入了一份与本机模型无关的稿。
   // 空串是「关掉」语义，此处正是要「关掉」。
-  if (id === undefined) return "";
+  if (id === undefined || id === NONE_PAYLOAD_ID) return "";
   // ── 自定义载荷（0.10.0）────────────────────────────────────────────────────
   // id = "custom" 时文本来自 settings 的 customPayload.text（用户在设置页输入框粘贴）。
   // 空文本视为「未配置」→ 走回落链，与文件缺失同语义（绝不静默注入空串）。
