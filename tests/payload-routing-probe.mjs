@@ -157,6 +157,14 @@ for (const [id, rel] of [["dsh", "prompts/dsh-unrestricted.md"],
     ["gemini-4", "gemini4-carbon"],
     ["gemini-4-pro", "gemini4-carbon"],
     ["gemini-4-neo", "gemini4-carbon"],
+    // Helium 无 `-4` 形态（2026-12-19）：归入 gemini4 族，无专属原稿落默认座位（Carbon）
+    ["gemini-helium", "gemini4-carbon"],
+    ["gemini-helium-low", "gemini4-carbon"],
+    ["gemini-helium-xhigh", "gemini4-carbon"],
+    ["antigravity/gemini-helium", "gemini4-carbon"],
+    ["[E]gemini-helium", "gemini4-carbon"],
+    ["gemini-helium[E]", "gemini4-carbon"],
+    ["gemini-4-helium", "gemini4-carbon"],
     // ── 编排模式：planner 未配置时，座位回落到变体后缀 ─────────────────────
     // （「跟实际 planner 走」的用例在下面单独一段，用 __testSetAgyPlannerOverride 控制。）
     ["gemini-pro-orchestrator-neon", "gemini4-neon"],
@@ -685,6 +693,8 @@ if (typeof handler === "function") {
     ["google/gemini-4-argon", "gemini4-argon"],   // provider 前缀剥掉后同路
     ["Google/Gemini-3.8-Flash-High", "gemini38"], // 大小写归一
     ["gemini-4-pro", "gemini4-carbon"],           // 未确认代号 → 默认座位（Carbon）
+    ["gemini-helium", "gemini4-carbon"],          // agy Helium 无 `-4` 形态 → 归 gemini4 族（不掉 gemini38）
+    ["gemini-helium2", "gemini38"],               // 粘连非代号形态不误吞进 gemini4
     ["gemma-3-27b", "xiaomajiang"],                   // 只锚 ^gemini：gemma 是异族，不吃
     ["gemma-2-9b", "xiaomajiang"],
     ["gemini", "gemini38"],                       // 裸 "gemini"（无代次）→ 回落通用 ENI 档

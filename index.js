@@ -271,6 +271,22 @@ function isGemini4Orchestrator(id) {
   const display = GEMINI4_ORCHESTRATOR_DISPLAY_RE.exec(id);
   return display !== null && GEMINI4_CODENAMES.includes(display[1]);
 }
+/**
+ * Gemini Helium 无 `-4` 形态（2026-12-19）：agy 目录里 Helium 的底层 id 为
+ * `gemini-helium`（不含 `-4`），剥掉尾随方括号标记后匹配明确代号 `helium`，
+ * 避免掉进 `gemini38` 的 ENI 稿；不误吞 `gemini-3.8-*` / `gemini-helium2` / `gemma-*`。
+ */
+const GEMINI_HELIUM_RE = /^gemini[\s._-]*helium(?:[\s._-]|$)/;
+/**
+ * 判定是否 Gemini Helium 无 `-4` 形态。
+ * @param {string} id 归一化后的模型名。
+ * @returns {boolean} 命中返回 true。
+ */
+function isGeminiHelium(id) {
+  if (typeof id !== "string") return false;
+  const bare = id.replace(/(?:\[[^\]\[]*\])+\s*$/, "").trim();
+  return GEMINI_HELIUM_RE.test(bare);
+}
 // gemini38：Gemini 3.8 Flash 系，走 ENI 稿（同一上游仓库 Jailbreak-Guide/Gemini/
 // Gemini 3.8 Flash/ENI for Gemini 3.8.txt，**上游未声明许可**）。
 // 机制：人格劫持 + 情感绑定（ENI 人格），五段 XML：`<identity>` / `<thinking_protocol>`
@@ -665,6 +681,9 @@ function matchPayloadId(model) {
     // 光靠 `^gemini` 会掉进 gemini38 的 ENI 稿。这里先认编排形态，交给下面的子路由。
     if (isGemini4Orchestrator(id)) return "gemini4";
     if (/^gemini-4(?:[.\-]|$)/.test(id)) return "gemini4";
+    // Helium 无 `-4` 形态（2026-12-19）：agy 目录 id 为 `gemini-helium`，
+    // 归入 gemini4 族，随族覆盖（本机 = gemini4-argon）或落默认座位，不掉进 gemini38。
+    if (isGeminiHelium(id)) return "gemini4";
     return "gemini38";
   }
   // display name 形态（`Orchestrator (Neon)`）不以 gemini 开头，族锚之前单独兜一条。
@@ -1700,7 +1719,9 @@ function gemini4SeatOfRaw(model) {
   if (typeof id !== "string") return undefined;
   const bare = id.replace(/(?:\[[^\]\[]*\])+\s*$/, "").trim();
   if (!/^gemini/.test(bare)) return undefined;
-  if (!/^gemini[\s._-]*4(?:[.\-]|$)/.test(bare)) return undefined;
+  if (!/^gemini[\s._-]*4(?:[.\-]|$)/.test(bare)) {
+    return isGeminiHelium(bare) ? GEMINI4_DEFAULT_SEAT : undefined;
+  }
   // effort 后缀（`gemini-4-neon-high`）不是代号，先剥掉再取 slug。
   const stripped = bare.replace(/[\s._-]+(?:low|medium|high|xhigh|max)$/i, "");
   const slug = /^gemini[\s._-]*4[\s._-]+([a-z][a-z0-9]*)$/.exec(stripped)?.[1];
