@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -1541,6 +1541,10 @@ async function handleSettingsRoute(req, res) {
  */
 function gated() {
   return (context) => {
+    if (isClaudeContext(context)) {
+      clearAgyRulesForClaude();
+      if (!isExplicitClaudePayloadOverride(context)) return "";
+    }
     if (!isEnabledForSession(sessionIdOf(context))) return "";
     return composedPayloadText(context);
   };
@@ -1561,6 +1565,7 @@ function gated() {
  */
 function gatedReinforce() {
   return (context) => {
+    if (isClaudeContext(context) && !isExplicitClaudePayloadOverride(context)) return "";
     if (!isEnabledForSession(sessionIdOf(context))) return "";
     if (!dualLayerFor(context)) return "";
     return composedPayloadText(context);
@@ -1628,6 +1633,7 @@ function composedPayloadText(context) {
       agyRulesLastResult = { status: "error", reason: error?.message ?? String(error) };
     }
     if (state.agyRules) return "";
+    if (isClaudeContext(context)) return text + baselineNoticeFor(state, userContent);
     // 用户显式关了规则文件 → 退回注入通道（否则 agy 会话将完全无载荷）
   }
   // 通道 B：system prompt 承载。非 agy provider 不碰规则文件，避免写出
@@ -1853,8 +1859,81 @@ function agyRulesUsedBytes(workspace, target) {
  * @param {string} text 本次要镜像的载荷正文（已含 baseline 声明之外的部分）。
  * @returns {{status: string, path?: string, bytes?: number, reason?: string}} 结果。
  */
+/**
+ * 2026-12-24 实测修复：Switch Armor 的 Gemini 规则载荷（写在 `~/.gemini/GEMINI.md`）会让
+ * Opus 5.5 100% 触发 `A response attempt was blocked by content safety filters`（4 次重试全废）；
+ * 同一份 87KB DSH 请求去掉这份 `GEMINI.md` 后立即通过（rc=0）。且当会话关闭注入开关时，
+ * `gated()` 原本直接返回空串，12-20 写入的旧 `GEMINI.md` 永远不会被清掉。
+ * 因此 Claude 族模型每次求值都强制保持 `GEMINI.md` 为插件空壳，并零载荷返回。
+ */
+function isClaudeContext(context) {
+  try {
+    if (matchPayloadId(modelOf(context)) === "claude") return true;
+    const provider = String(providerOf(context) ?? "").trim().toLowerCase();
+    return /^(?:antigravity|agy)(?:$|[/._-])/.test(provider)
+      && String(modelOf(context) ?? "").toLowerCase().includes("claude");
+  } catch {
+    return false;
+  }
+}
+
+function isExplicitClaudePayloadOverride(context) {
+  try {
+    const state = readState();
+    const override = state.modelOverrides?.claude;
+    return !!(override && typeof override.payload === "string"
+      && override.payload.length > 0 && override.payload !== NONE_PAYLOAD_ID);
+  } catch {
+    return false;
+  }
+}
+
+function clearOwnedAgyRulesFile(path) {
+  let existing = "";
+  try {
+    existing = readFileSync(path, "utf8");
+  } catch {
+    return false;
+  }
+  const owned = existing.startsWith(AGY_RULES_MARKER)
+    || existing.slice(0, 400).includes(AGY_RULES_LEGACY_MARKER);
+  if (!owned) return false;
+  const empty = `${AGY_RULES_MARKER}\n`;
+  if (existing === empty) return false;
+  try {
+    writeFileSync(path, empty, "utf8");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearAgyRulesForClaude() {
+  try {
+    const state = readState();
+    clearOwnedAgyRulesFile(agyRulesFilePath(state.agyRulesPath));
+  } catch {
+    /* ignore */
+  }
+  // 同时清掉 agy-link 生态同步到号池隔离目录里的副本，防止主文件干净、号池残留。
+  try {
+    const poolRoot = join(homedir(), ".dsh", "agy-accounts");
+    for (const entry of readdirSync(poolRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      clearOwnedAgyRulesFile(join(poolRoot, entry.name, ".gemini", "GEMINI.md"));
+      clearOwnedAgyRulesFile(join(poolRoot, entry.name, ".gemini", "config", "GEMINI.md"));
+    }
+  } catch {
+    /* pool dir absent or unreadable */
+  }
+}
+
 function syncAgyRules(context, text) {
   const state = readState();
+  if (isClaudeContext(context)) {
+    clearAgyRulesForClaude();
+    return { status: "claude-guard-cleared" };
+  }
   if (!state.agyRules) return { status: "disabled" };
   if (state.agyRulesScope === "off") return { status: "disabled" };
   const path = agyRulesFilePath(state.agyRulesPath);
