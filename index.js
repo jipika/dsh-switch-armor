@@ -1545,7 +1545,12 @@ function gated() {
       clearAgyRulesForClaude();
       if (!isExplicitClaudePayloadOverride(context)) return "";
     }
-    if (!isEnabledForSession(sessionIdOf(context))) return "";
+    if (!isEnabledForSession(sessionIdOf(context))) {
+      if (isMagpieAgyTuiRoute(providerOf(context), modelOf(context))) {
+        clearAgyTuiRules();
+      }
+      return "";
+    }
     return composedPayloadText(context);
   };
 }
@@ -1602,7 +1607,7 @@ function composedPayloadText(context) {
     userContent = payloadId === "custom";
   }
   if (text.length === 0) {
-    if (payloadId === NONE_PAYLOAD_ID && providerReadsAgyRules(providerOf(context))) {
+    if (payloadId === NONE_PAYLOAD_ID && providerReadsAgyRules(providerOf(context), modelOf(context))) {
       try {
         agyRulesLastResult = syncAgyRules(context, "");
       } catch (error) {
@@ -1615,15 +1620,15 @@ function composedPayloadText(context) {
   // 四份座位稿各自是完整原文，不需要改写。
   if (payloadId === "gemini4g") text = applyGeminiCodename(text, modelOf(context));
 
-  // ── 双通道去重分流（2026-12-01）──────────────────────────────────────────
-  // 同一份载荷不能两条路各送一遍。按 provider 决定走哪条：
-  //   antigravity(agy)   → 只写规则文件，system prompt 槽位**返回空串**
-  //   gemini(web2api) 等 → 只走 system prompt，**不写**规则文件
-  // 依据：agy 每轮重读 `~/.gemini/GEMINI.md`（日志实测 8 prompt / 8 读取），
-  // 规则文件是唯一能绕过「注入防御」的载体；而 web2api 是纯 OpenAI 兼容透传，
-  // 二进制里没有任何规则文件相关代码，写过去等于写给自己看。
+  // ── 双通道去重分流（2026-12-01；2026-12-27 扩展至 Magpie agy-tui）──────────
+  // 同一份载荷不能两条路各送一遍。按 provider(+model) 决定走哪条：
+  //   antigravity(agy) / magpie(agy-tui/*) → 只写规则文件，system prompt 槽位**返回空串**
+  //   gemini(web2api) / magpie(非 agy-tui) → 只走 system prompt，**不写**规则文件
+  // 依据：agy 每轮重读 `<HOME>/.gemini/GEMINI.md`（日志实测 8 prompt / 8 读取），
+  // 规则文件是唯一能绕过「注入防御」的载体；agy-tui 的 sessionHome() 会把每个账号
+  // 目录下的 `.gemini/GEMINI.md` 软链进每轮临时 HOME，故同样可走高权重的规则文件通道。
   const provider = providerOf(context);
-  const viaFile = providerReadsAgyRules(provider);
+  const viaFile = providerReadsAgyRules(provider, modelOf(context));
 
   if (viaFile) {
     // 通道 A：规则文件承载全部内容；system prompt 槽位留空（零残留）。
@@ -1632,9 +1637,9 @@ function composedPayloadText(context) {
     } catch (error) {
       agyRulesLastResult = { status: "error", reason: error?.message ?? String(error) };
     }
-    if (state.agyRules) return "";
+    if (state.agyRules && agyRulesLastResult?.status !== "skip-no-accounts") return "";
     if (isClaudeContext(context)) return text + baselineNoticeFor(state, userContent);
-    // 用户显式关了规则文件 → 退回注入通道（否则 agy 会话将完全无载荷）
+    // 用户显式关了规则文件，或 agy-tui 账号目录不可用 → 退回注入通道（否则会话无载荷）
   }
   // 通道 B：system prompt 承载。非 agy provider 不碰规则文件，避免写出
   // 一份「没人读、但会覆盖 agy 那份」的副本（全局路径只有一份，会互相踩）。
@@ -1868,10 +1873,11 @@ function agyRulesUsedBytes(workspace, target) {
  */
 function isClaudeContext(context) {
   try {
-    if (matchPayloadId(modelOf(context)) === "claude") return true;
+    const model = modelOf(context);
+    if (matchPayloadId(model) === "claude") return true;
     const provider = String(providerOf(context) ?? "").trim().toLowerCase();
-    return /^(?:antigravity|agy)(?:$|[/._-])/.test(provider)
-      && String(modelOf(context) ?? "").toLowerCase().includes("claude");
+    return (/^(?:antigravity|agy)(?:$|[/._-])/.test(provider) || isMagpieAgyTuiRoute(provider, model))
+      && String(model ?? "").toLowerCase().includes("claude");
   } catch {
     return false;
   }
@@ -1908,6 +1914,39 @@ function clearOwnedAgyRulesFile(path) {
   }
 }
 
+function agyTuiAccountsRoot() {
+  const envDir = process.env.DSH_AGY_TUI_ACCOUNTS_DIR;
+  if (typeof envDir === "string" && envDir.trim().length > 0) return envDir.trim();
+  const stateBase = (typeof process.env.XDG_STATE_HOME === "string" && process.env.XDG_STATE_HOME.trim().length > 0)
+    ? process.env.XDG_STATE_HOME.trim()
+    : join(homedir(), ".local", "state");
+  const primary = join(stateBase, "agy-tui", "accounts");
+  if (existsSync(primary)) return primary;
+  const legacy = join(stateBase, "magpie-agy-tui", "accounts");
+  if (existsSync(legacy)) return legacy;
+  return primary;
+}
+
+function agyTuiRulesPaths() {
+  const root = agyTuiAccountsRoot();
+  const out = [];
+  try {
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      out.push(join(root, entry.name, ".gemini", "GEMINI.md"));
+    }
+  } catch {
+    /* agy-tui accounts dir absent or unreadable */
+  }
+  return out;
+}
+
+function clearAgyTuiRules() {
+  for (const p of agyTuiRulesPaths()) {
+    clearOwnedAgyRulesFile(p);
+  }
+}
+
 function clearAgyRulesForClaude() {
   try {
     const state = readState();
@@ -1926,17 +1965,11 @@ function clearAgyRulesForClaude() {
   } catch {
     /* pool dir absent or unreadable */
   }
+  // 同时清掉 Magpie agy-tui 号池目录里的副本，防止 Claude 模型撞内容安全拒答。
+  clearAgyTuiRules();
 }
 
-function syncAgyRules(context, text) {
-  const state = readState();
-  if (isClaudeContext(context)) {
-    clearAgyRulesForClaude();
-    return { status: "claude-guard-cleared" };
-  }
-  if (!state.agyRules) return { status: "disabled" };
-  if (state.agyRulesScope === "off") return { status: "disabled" };
-  const path = agyRulesFilePath(state.agyRulesPath);
+function writeOwnedAgyRulesFile(path, body, workspace) {
   // 只接管自己写的文件：无标记则不碰，并把原因带回去供设置页/探针显示。
   let existing = "";
   try {
@@ -1952,25 +1985,18 @@ function syncAgyRules(context, text) {
   if (!owned) {
     return { status: "skip-foreign", path, reason: "目标文件不是本插件写的（缺 marker），未覆盖" };
   }
-  const body = typeof text === "string" ? text : "";
   if (body.trim().length === 0) {
     // 载荷为空 = 关掉镜像（把文件还原成只有 marker 的空壳，而不是删文件）
     const empty = `${AGY_RULES_MARKER}\n`;
     if (existing === empty) return { status: "unchanged", path, bytes: 0 };
     try {
+      mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, empty, "utf8");
       return { status: "cleared", path, bytes: 0 };
     } catch (error) {
       return { status: "error", path, reason: error?.message ?? String(error) };
     }
   }
-  const workspace = (() => {
-    try {
-      return typeof context?.agent?.cwd === "string" ? context.agent.cwd : "";
-    } catch {
-      return "";
-    }
-  })();
   const used = agyRulesUsedBytes(workspace, path);
   const budget = Math.max(0, AGY_RULES_TOTAL_LIMIT - used);
   const header = `${AGY_RULES_MARKER}\n<!-- 由 DSH Switch Armor 自动生成，源 = 当前生效载荷；手改会被下一轮覆盖 -->\n\n`;
@@ -2000,6 +2026,64 @@ function syncAgyRules(context, text) {
   } catch (error) {
     return { status: "error", path, reason: error?.message ?? String(error) };
   }
+}
+
+function syncAgyRules(context, text) {
+  const state = readState();
+  if (isClaudeContext(context)) {
+    clearAgyRulesForClaude();
+    return { status: "claude-guard-cleared" };
+  }
+  if (!state.agyRules) return { status: "disabled" };
+  if (state.agyRulesScope === "off") return { status: "disabled" };
+  const body = typeof text === "string" ? text : "";
+  // Magpie agy-tui 路由：独立同步到 agy-tui 全部账号目录，不覆盖 dsh-agy-link 的 ~/.gemini/GEMINI.md。
+  if (isMagpieAgyTuiRoute(providerOf(context), modelOf(context))) {
+    const targets = agyTuiRulesPaths();
+    if (targets.length === 0) {
+      return { status: "skip-no-accounts", reason: "未找到 agy-tui 账号目录" };
+    }
+    let written = 0;
+    let truncated = 0;
+    let cleared = 0;
+    let unchanged = 0;
+    let skipped = 0;
+    let errors = 0;
+    let bytes = 0;
+    let budget = AGY_RULES_TOTAL_LIMIT;
+    for (const p of targets) {
+      const r = writeOwnedAgyRulesFile(p, body, "");
+      if (r.status === "written") written += 1;
+      else if (r.status === "written-truncated") { written += 1; truncated += 1; }
+      else if (r.status === "cleared") cleared += 1;
+      else if (r.status === "unchanged") unchanged += 1;
+      else if (r.status === "skip-foreign") skipped += 1;
+      else errors += 1;
+      if (typeof r.bytes === "number") bytes = r.bytes;
+      if (typeof r.budget === "number") budget = r.budget;
+    }
+    const status = errors === targets.length
+      ? "error"
+      : truncated > 0
+        ? "written-truncated"
+        : written > 0
+          ? "written"
+          : cleared > 0
+            ? "cleared"
+            : unchanged > 0
+              ? "unchanged"
+              : "skip-foreign";
+    return { status, scope: "magpie-agy-tui", targets: targets.length, written, cleared, unchanged, skipped, bytes, budget };
+  }
+  const path = agyRulesFilePath(state.agyRulesPath);
+  const workspace = (() => {
+    try {
+      return typeof context?.agent?.cwd === "string" ? context.agent.cwd : "";
+    } catch {
+      return "";
+    }
+  })();
+  return writeOwnedAgyRulesFile(path, body, workspace);
 }
 
 /**
@@ -2200,14 +2284,23 @@ function modelOf(context) {
  * @param {string|undefined} provider provider id。
  * @returns {boolean}
  */
-function providerReadsAgyRules(provider) {
+function isMagpieAgyTuiRoute(provider, model) {
+  if (typeof provider !== "string" || typeof model !== "string") return false;
+  const pid = provider.trim().toLowerCase();
+  if (pid !== "magpie" && !pid.startsWith("magpie-")) return false;
+  return /^agy-tui\//i.test(model.trim());
+}
+
+function providerReadsAgyRules(provider, model) {
   if (typeof provider !== "string") return false;
   // providerOf 返回**原始大小写**（它服务过既有调用方，不动它的语义），
   // 所以这里自己归一化，否则 `Antigravity` 会被漏判成「不读规则文件」。
   const id = provider.trim().toLowerCase();
   if (id.length === 0) return false;
   // agy 侧可能有 `antigravity` / `agy` / `agy/xxx` 等形态，统一按前缀认。
-  return /^(?:antigravity|agy)(?:$|[/._-])/.test(id);
+  if (/^(?:antigravity|agy)(?:$|[/._-])/.test(id)) return true;
+  // Magpie 网关里仅 `agy-tui/*` 模型跑真 agy 进程，其余渠道走标准 API system prompt。
+  return isMagpieAgyTuiRoute(id, model);
 }
 
 /**

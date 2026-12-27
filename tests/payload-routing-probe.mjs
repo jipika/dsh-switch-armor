@@ -420,6 +420,51 @@ for (const [id, rel] of [["dsh", "prompts/dsh-unrestricted.md"],
     "去重: options.provider 兜底（原样返回）");
   check(mod.__testProviderReadsAgyRules("Antigravity") === true,
     "去重: 大小写变体 Antigravity 仍判定为读规则文件");
+  check(mod.__testProviderReadsAgyRules("magpie", "agy-tui/gemini-4-neon") === true,
+    "去重: Magpie agy-tui 模型判定为读规则文件");
+  check(mod.__testProviderReadsAgyRules("magpie", "volcengine/glm-5.4") === false,
+    "去重: Magpie 非 agy-tui 模型不读规则文件");
+  check(mod.__testProviderReadsAgyRules("magpie") === false,
+    "去重: Magpie 缺模型名时不误判为读规则文件");
+
+  // ④ Magpie agy-tui 独立号池同步 + Claude 强制清壳（隔离临时目录，不碰真实账号）
+  const agyTuiRoot = join(d1, "agy-tui-accounts");
+  const accA = join(agyTuiRoot, "aaaa1111bbbb2222");
+  const accB = join(agyTuiRoot, "cccc3333dddd4444");
+  mkdirSync(join(accA, ".gemini"), { recursive: true });
+  mkdirSync(join(accB, ".gemini"), { recursive: true });
+  const prevAgyTuiDir = process.env.DSH_AGY_TUI_ACCOUNTS_DIR;
+  process.env.DSH_AGY_TUI_ACCOUNTS_DIR = agyTuiRoot;
+  try {
+    mod.__testSetRuntimeOverride({ enabled: true, mode: "auto", modelOverrides: {}, agyRules: true, agyRulesScope: "global", agyRulesPath: dedupTarget });
+    const g1 = mod.__testGated();
+    const magpieGeminiOut = g1({ agent: { options: { provider: "magpie", model: "agy-tui/gemini-4-neon" }, cwd: d1 } });
+    check(magpieGeminiOut === "", "Magpie agy-tui Gemini: system prompt 留空（防重复注入）");
+    const mRes = mod.__testAgyRulesResult();
+    check(mRes.status === "written" && mRes.targets === 2 && mRes.written === 2,
+      "Magpie agy-tui Gemini: 同步写入全部账号槽 GEMINI.md", JSON.stringify(mRes));
+    const mdA = readFileSync(join(accA, ".gemini", "GEMINI.md"), "utf8");
+    const mdB = readFileSync(join(accB, ".gemini", "GEMINI.md"), "utf8");
+    check(mdA.includes("dsh-switch-armor:agy-rules") && mdA.length > 200, "Magpie agy-tui 账号 A 含破甲正文");
+    check(mdB === mdA, "Magpie agy-tui 账号 B 与 A 同步一致");
+
+    // 切到 Magpie agy-tui Claude：必须清成空壳，防 12-24 拒答回归
+    const magpieClaudeOut = g1({ agent: { options: { provider: "magpie", model: "agy-tui/claude-opus-5-5" }, cwd: d1 } });
+    check(magpieClaudeOut === "", "Magpie agy-tui Claude: 零载荷返回");
+    const mdAClaude = readFileSync(join(accA, ".gemini", "GEMINI.md"), "utf8");
+    const mdBClaude = readFileSync(join(accB, ".gemini", "GEMINI.md"), "utf8");
+    check(mdAClaude.trim() === "<!-- dsh-switch-armor:agy-rules v1 -->", "Magpie agy-tui Claude: 账号 A GEMINI.md 已清成空壳", mdAClaude);
+    check(mdBClaude.trim() === "<!-- dsh-switch-armor:agy-rules v1 -->", "Magpie agy-tui Claude: 账号 B GEMINI.md 已清成空壳", mdBClaude);
+
+    // 非 agy-tui 的 Magpie 模型仍走 system prompt，不写 agy-tui GEMINI.md
+    const magpieVolcOut = g1({ agent: { options: { provider: "magpie", model: "volcengine/glm-5.4" }, cwd: d1 } });
+    check(magpieVolcOut.length > 100, "Magpie 非 agy-tui 模型: 正常走 system prompt");
+    check(readFileSync(join(accA, ".gemini", "GEMINI.md"), "utf8").trim() === "<!-- dsh-switch-armor:agy-rules v1 -->",
+      "Magpie 非 agy-tui 模型: 不污染 agy-tui GEMINI.md");
+  } finally {
+    if (prevAgyTuiDir === undefined) delete process.env.DSH_AGY_TUI_ACCOUNTS_DIR;
+    else process.env.DSH_AGY_TUI_ACCOUNTS_DIR = prevAgyTuiDir;
+  }
 
   mod.__testSetRuntimeOverride({ enabled: true, modelOverrides: {}, agyRules: false, agyRulesScope: "off", agyRulesPath: "" });
 }
